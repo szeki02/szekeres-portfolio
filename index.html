@@ -22,6 +22,59 @@
 </head>
 <body class="is-loading">
 
+  <!-- the note about the theme songs, the first thing on the page: the loading screen waits for its answer (js/main.js).
+       Its look and its script are kept here, so it is there at once and never waits for another file -->
+  <style>
+    .welcome { position: fixed; z-index: 210; left: 50%; top: 50%; transform: translate(-50%, -50%); box-sizing: border-box; width: min(400px, calc(100vw - 32px)); padding: 18px 20px 20px; background: #efede8; color: #121212; border-top: 4px solid #d3161c; outline: none; font-family: 'Poppins', system-ui, sans-serif; transition: opacity .35s, transform .35s; animation: welcome-in .5s cubic-bezier(0.16, 1, 0.3, 1); }
+    .welcome[hidden] { display: none; }
+    .welcome.is-off { opacity: 0; transform: translate(-50%, calc(-50% - 16px)); pointer-events: none; }
+    .welcome__tag { display: block; margin-bottom: 8px; color: #d3161c; }
+    .welcome__tag, .welcome__btn { font-family: 'Silkscreen', 'Space Mono', monospace; font-size: 11px; line-height: 1.3; letter-spacing: .04em; text-transform: uppercase; }
+    .welcome__txt { margin: 0; font-size: 14px; line-height: 1.6; font-weight: 400; }
+    .welcome__btns { display: flex; gap: 10px; margin-top: 16px; }
+    .welcome__btn { flex: 1; min-height: 44px; padding: 0 12px; border: 1px solid #121212; background: none; color: #121212; }
+    .welcome__btn--on { background: #121212; color: #efede8; }
+    .welcome__btn:hover { background: #d3161c; border-color: #d3161c; color: #fff; }
+    .welcome__btn:focus-visible { outline: 2px solid #d3161c; outline-offset: 2px; }
+    body.has-welcome { background: #0e0e0e; cursor: auto !important; }
+    body.has-welcome .welcome__btn { cursor: pointer !important; }
+    body.has-welcome .loader__center { visibility: hidden; }
+    @keyframes welcome-in { from { opacity: 0; transform: translate(-50%, calc(-50% + 24px)); } }
+    @media (prefers-reduced-motion: reduce) { .welcome { animation: none; transition: none; } }
+  </style>
+  <div class="welcome" role="dialog" aria-modal="true" aria-label="About the music" tabindex="-1" hidden>
+    <span class="welcome__tag">[ Theme songs ]</span>
+    <p class="welcome__txt">Every project here has its own theme song. Music plays an important role in my design process: it creates the backdrop for everything I design.</p>
+    <div class="welcome__btns">
+      <button type="button" class="welcome__btn welcome__btn--on" data-sound="on">Listen along</button>
+      <button type="button" class="welcome__btn" data-sound="off">Stay muted</button>
+    </div>
+  </div>
+  <script>
+    // resolves with 'on', 'off' or, for Escape, null: the sound stays as it was on the last visit
+    window.noteAnswer = new Promise(function (resolve) {
+      var note = document.querySelector('.welcome'), body = document.body;
+      function answer(v) {
+        document.removeEventListener('keydown', esc);
+        if (v) {
+          try { localStorage.setItem('sound', v); } catch (e) { /* private window */ }
+          // still inside the click, the moment a browser lets sound in
+          if (window.onNote) window.onNote(v);
+        }
+        note.classList.add('is-off');
+        body.classList.remove('has-welcome');
+        setTimeout(function () { note.hidden = true; }, 400);
+        resolve(v);
+      }
+      function esc(e) { if (e.key === 'Escape') answer(null); }
+      note.querySelectorAll('button').forEach(function (b) { b.addEventListener('click', function () { answer(b.dataset.sound); }, { once: true }); });
+      document.addEventListener('keydown', esc);
+      body.classList.add('has-welcome');
+      note.hidden = false;
+      note.focus({ preventScroll: true });
+    });
+  </script>
+
   <!-- ============ LOADER ============ -->
   <div class="loader" aria-hidden="true">
     <span class="mark mark--tl"></span><span class="mark mark--tr"></span>
@@ -68,16 +121,6 @@
     <div class="hud__progress"><span class="hud__progress-fill"></span></div>
     <div class="hud__clock"><span class="hud__label">BCN</span> <span class="clock" data-tz="Europe/Madrid">--:--</span> <span class="hud__label">BUD</span> <span class="clock" data-tz="Europe/Budapest">--:--</span></div>
   </div>
-
-  <!-- opening note about the theme songs (initNote in js/main.js) -->
-  <aside class="note" aria-label="About the music" hidden>
-    <span class="px note__tag">[ Theme songs ]</span>
-    <p class="note__txt">Every project here has its own theme song. Music plays an important role in my design process: it creates the backdrop for everything I design.</p>
-    <div class="note__btns">
-      <button type="button" class="px note__btn note__btn--on" data-sound="on">Listen along</button>
-      <button type="button" class="px note__btn" data-sound="off">Stay muted</button>
-    </div>
-  </aside>
 
   <div class="player">
     <span class="player__now" hidden>

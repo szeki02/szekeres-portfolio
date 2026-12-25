@@ -54,7 +54,7 @@ export function createSound(root) {
   let song = null;
   const failed = new Set();         // songs whose file could not be had
   let section = null;
-  let ctx, tapes, reel, decks = [], music, ducker, effects, layers = [], knockBuf, pieceBuf, paperBuf, cogBuf;
+  let ctx, early, tapes, reel, decks = [], music, ducker, effects, layers = [], knockBuf, pieceBuf, paperBuf, cogBuf;
   const beds = {};
   let settle, swap;
   let deck = null;                  // what plays the song in front: one of the tapes or the reel, below
@@ -229,6 +229,7 @@ export function createSound(root) {
   function turn(v) {
     on = v;
     store.set(on ? 'on' : 'off');
+    if (!started && on) { early = early || new AC(); early.resume(); }   // asked for before the page is up: let in now
     if (ctx) ramp(effects.gain, on ? EFFECTS : 0, 0.05);
     if (on && ctx) wake(); else sync();
   }
@@ -237,12 +238,16 @@ export function createSound(root) {
   /* ---------------- first click, tap or key ---------------- */
   const GESTURES = ['pointerup', 'keydown'];
   function wake() { ctx.resume(); tapes.forEach((d) => d.prime()); sync(); }
-  // but not on what sets the sound itself: the mute button, and the opening note's two answers
-  const gesture = (e) => { if (!btn.contains(e.target) && !(e.target.closest && e.target.closest('[data-sound]'))) wake(); };
+  const listen = (f) => GESTURES.forEach((g) => document[f](g, gesture, true));
+  function gesture(e) {
+    if (btn.contains(e.target)) return;
+    if (awake()) listen('removeEventListener');   // let in by the opening note already; this one is for the tapes
+    wake();
+  }
 
   function start() {
     started = true;
-    ctx = new AC();
+    ctx = early || new AC();
     music = ctx.createGain(); music.gain.value = MUSIC;
     ducker = ctx.createGain();
     music.connect(ducker).connect(ctx.destination);
@@ -273,7 +278,6 @@ export function createSound(root) {
       if (name in held) bed(name, held[name]);
     }).catch((err) => console.warn('model texture unavailable', err)));
 
-    const listen = (f) => GESTURES.forEach((g) => document[f](g, gesture, true));
     ctx.addEventListener('statechange', () => { listen(awake() ? 'removeEventListener' : 'addEventListener'); sync(); });
     listen('addEventListener');
     sync();

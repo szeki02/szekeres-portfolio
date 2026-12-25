@@ -58,6 +58,8 @@ catch (err) { console.warn('WebGL unavailable', err); $('#gl').style.display = '
 /* ------------------------------------------------------------------ */
 const sound = createSound($('.player'));
 if (hero) hero.setStone(sound);
+// the note that opens the page (index.html) asks whether to listen
+window.onNote = (v) => sound.turn(v === 'on');
 
 function initSound() {
   // each song lasts until the next one's section takes over the screen, at the same moment as the
@@ -171,31 +173,8 @@ function scramble(el, text, frames = 26) {
 }
 
 /* ------------------------------------------------------------------ */
-/* the theme songs: a note at the start, whose they are at the end     */
+/* whose the theme songs are, at the end of the page                   */
 /* ------------------------------------------------------------------ */
-// comes up once the title screen is in place; either answer closes it, and so does scrolling on
-function showNote() {
-  const note = $('.note');
-  const close = () => {
-    if (!note.classList.contains('is-on')) return;
-    note.classList.remove('is-on');
-    document.body.classList.remove('has-note');
-    lenis.off('scroll', passed);
-    document.removeEventListener('keydown', esc);
-    setTimeout(() => { note.hidden = true; }, 500);
-  };
-  const passed = () => { if (window.scrollY > window.innerHeight * 0.6) close(); };
-  const esc = (e) => { if (e.key === 'Escape') close(); };
-  note.addEventListener('pointerdown', (e) => e.stopPropagation());   // not a click on the cube behind it
-  $$('[data-sound]', note).forEach((b) => b.addEventListener('click', () => { sound.turn(b.dataset.sound === 'on'); close(); }));
-  note.hidden = false;
-  note.getBoundingClientRect();   // so it slides in from where it starts
-  note.classList.add('is-on');
-  document.body.classList.add('has-note');
-  lenis.on('scroll', passed);
-  document.addEventListener('keydown', esc);
-}
-
 function initRights() {
   $('.rights__list').append(...SONGS.filter((s) => s.file).map((s) => {
     const li = document.createElement('li'), title = document.createElement('b'), owner = document.createElement('span');
@@ -270,8 +249,7 @@ function intro() {
     .from('.hero__vertical, .hero__years', { opacity: 0, x: 30, duration: 1.2, stagger: 0.1 }, '<')
     .from('.hero__ticks li', { scaleX: 0, transformOrigin: 'right', duration: 0.8, stagger: 0.04 }, '<')
     .from('.hero .mark', { scale: 0, rotate: 90, duration: 1, stagger: 0.06 }, '<')
-    .from('.hud', { opacity: 0, duration: 1 }, '<')
-    .add(showNote, '-=0.4');
+    .from('.hud', { opacity: 0, duration: 1 }, '<');
 }
 
 /* ------------------------------------------------------------------ */
@@ -1773,4 +1751,5 @@ document.fonts.ready.then(() => {
   ScrollTrigger.refresh();
 });
 
-runLoader().then(intro);
+// the note about the theme songs comes first
+Promise.resolve(window.noteAnswer).then(runLoader).then(intro);

@@ -1019,22 +1019,6 @@ body.lb-open .hud, body.lb-open .cursor { visibility: hidden; }
 @keyframes egg-ping { from { opacity: .95; transform: scale(.4); } to { opacity: 0; transform: scale(2.4); } }
 @media (prefers-reduced-motion: reduce) { .egg.is-playing::after { animation: none; opacity: .9; } }
 
-/* =============== opening note about the theme songs, right above the player =============== */
-.note { position: fixed; z-index: 121; left: 50%; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); width: min(400px, calc(100vw - 2 * var(--gutter))); padding: 18px 20px 20px; background: var(--paper); color: var(--paper-ink); border-top: 4px solid var(--red); opacity: 0; transform: translate(-50%, 24px); transition: opacity .45s var(--ease-out), transform .45s var(--ease-out); }
-.note[hidden] { display: none; }
-.note.is-on { opacity: 1; transform: translate(-50%, 0); }
-.note:not(.is-on) { pointer-events: none; }
-.note__tag { color: var(--red); display: block; margin-bottom: 8px; }
-.note__txt { font-size: 14px; line-height: 1.6; font-weight: 400; }
-.note__btns { display: flex; gap: 10px; margin-top: 16px; }
-.note__btn { flex: 1; min-height: 44px; padding: 0 12px; border: 1px solid var(--paper-ink); }
-.note__btn--on { background: var(--paper-ink); color: var(--paper); }
-.note__btn:hover { background: var(--red); border-color: var(--red); color: #fff; }
-.note__btn:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
-.hero__hint { transition: opacity .4s; }
-body.has-note .hero__hint { visibility: hidden; }
-body.menu-open .note { visibility: hidden; }
-
 /* =============== song player and mute (above the page progress line) =============== */
 /* on its own dark chip rather than blended like the HUD, so it stays readable over photos */
 .player { position: fixed; z-index: 120; left: 50%; bottom: calc(30px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); max-width: min(420px, calc(100vw - 2 * var(--gutter))); display: flex; align-items: center; gap: 16px; padding: 0 11px; background: rgba(14,14,14,.86); color: #fff; font-family: var(--f-px); font-size: 10px; letter-spacing: .05em; text-transform: uppercase; line-height: 1.3; }
