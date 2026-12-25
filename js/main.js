@@ -1,5 +1,9 @@
 import { createHero } from './hero.js';
 import { createLifecycle } from './lifecycle.js';
+import { createDevCycle } from './devcycle.js';
+import { createTorxa } from './torxa.js';
+import { createSound } from './sound.js';
+import { SONGS, sectionsOf } from './songs.js';
 
 const { gsap, ScrollTrigger, Lenis } = window;
 gsap.registerPlugin(ScrollTrigger);
@@ -48,6 +52,30 @@ document.addEventListener('click', (e) => {
 let hero = null;
 try { hero = createHero($('#gl')); }
 catch (err) { console.warn('WebGL unavailable', err); $('#gl').style.display = 'none'; }
+
+/* ------------------------------------------------------------------ */
+/* sound: a theme song per section, stone scraping on the cube         */
+/* ------------------------------------------------------------------ */
+const sound = createSound($('.player'));
+if (hero) hero.setStone(sound);
+
+function initSound() {
+  // each song lasts until the next one's section takes over the screen, at the same moment as the
+  // chapter name in the HUD; sections without a song of their own keep the one before
+  const songs = SONGS.filter((s) => s.file).flatMap(sectionsOf);
+  const ids = $$('[data-chapter]').map((el) => el.id).filter((id) => songs.includes(id));   // in page order
+  const starts = [];
+  // by position, not by event, so a long jump past several sections lands on the right song
+  const set = (scroll) => sound.show(ids[starts.filter((t) => scroll > t.start).length]);
+  sound.show(ids[0]);
+  ids.slice(1).forEach((id) => {
+    starts.push(ScrollTrigger.create({
+      trigger: `#${id}`, start: 'top 50%',
+      onEnter: (self) => set(self.scroll()),
+      onLeaveBack: (self) => set(self.scroll()),
+    }));
+  });
+}
 
 /* ------------------------------------------------------------------ */
 /* text splitting                                                      */
@@ -198,6 +226,7 @@ function intro() {
       lenis.scrollTo(0, { immediate: true, force: true });
       lenis.start();
       ScrollTrigger.refresh();
+      sound.start();
     }, '-=0.6');
   if (hero) tl.to(hero.intro, { v: 1, duration: 2.6, ease: 'expo.out' }, '-=1.0');
   tl.from(heroChars, { yPercent: 115, duration: 1.4, stagger: 0.03 }, '-=2.4')
@@ -444,6 +473,8 @@ function initCubeMenu() {
     el.addEventListener('pointerleave', off);
     el.addEventListener('focus', on);
     el.addEventListener('blur', off);
+    // the label's click also stands in for a click on its piece
+    el.addEventListener('click', () => sound.cue('open'));
   });
 
   let last = -2, warmed = false;
@@ -459,6 +490,7 @@ function initCubeMenu() {
       if (!warmed) { warmed = true; els.forEach((el) => { new Image().src = el.dataset.preview; }); }
       if (hov !== last) {
         last = hov;
+        if (hov >= 0) sound.cue('point');
         [els, lines, dots].forEach((set) => set.forEach((el, i) => el.classList.toggle('is-on', i === hov)));
         root.classList.toggle('has-hover', hov >= 0);
       }
@@ -523,6 +555,26 @@ function initLens() {
     fig.appendChild(glass);
     const R = 110;
     let src = '';
+    // over a playing animation the glass shows the moving picture, redrawn every frame
+    const video = $('video[data-loop]', fig);
+    let at = null, raf = 0;
+    if (video) {
+      const cv = document.createElement('canvas');
+      const px = cv.width = cv.height = Math.round(R * 2 * Math.min(2, window.devicePixelRatio || 1));
+      const g = cv.getContext('2d');
+      glass.appendChild(cv);
+      const draw = () => {
+        raf = 0;
+        if (!at || !fig.classList.contains('is-on')) return;
+        g.clearRect(0, 0, px, px);
+        if (fig.classList.contains('is-playing')) {
+          const kx = video.videoWidth / at.w, ky = video.videoHeight / at.h, r = R / zoom;
+          g.drawImage(video, (at.x - r) * kx, (at.y - r) * ky, 2 * r * kx, 2 * r * ky, 0, 0, px, px);
+        }
+        raf = requestAnimationFrame(draw);
+      };
+      fig.addEventListener('pointermove', () => { if (!raf) raf = requestAnimationFrame(draw); });
+    }
     fig.addEventListener('pointermove', (e) => {
       // the newest picture (the programme viewer stacks a fresh one on each switch)
       const imgs = $$('img', fig);
@@ -536,17 +588,59 @@ function initLens() {
       const vr = (img.closest('.img-mask, .program__view') || img).getBoundingClientRect();
       const fr = fig.getBoundingClientRect();
       const inside = e.clientX >= vr.left && e.clientX <= vr.right && e.clientY >= vr.top && e.clientY <= vr.bottom;
-      fig.classList.toggle('is-on', inside);
-      if (!inside) return;
+      const on = inside && !e.target.closest('.axo__open');
+      fig.classList.toggle('is-on', on);
+      if (!on) return;
       const k = getComputedStyle(img).objectFit === 'cover' ? Math.max(ir.width / img.naturalWidth, ir.height / img.naturalHeight) : 0;
       const cw = k ? img.naturalWidth * k : ir.width, ch = k ? img.naturalHeight * k : ir.height;
       const x = e.clientX - ir.left - (ir.width - cw) / 2, y = e.clientY - ir.top - (ir.height - ch) / 2;
+      at = { x, y, w: cw, h: ch };
       glass.style.left = `${e.clientX - fr.left - R}px`;
       glass.style.top = `${e.clientY - fr.top - R}px`;
       glass.style.backgroundSize = `${cw * zoom}px ${ch * zoom}px`;
       glass.style.backgroundPosition = `${-(x * zoom - R)}px ${-(y * zoom - R)}px`;
     });
     fig.addEventListener('pointerleave', () => fig.classList.remove('is-on'));
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* looping animations: loaded when near, playing only while in view    */
+/* ------------------------------------------------------------------ */
+const loops = new WeakMap();   // video -> what the image viewer needs to open it while it plays
+function initLoops() {
+  if (reduced) return;   // the still underneath stays
+  $$('video[data-loop]').forEach((video) => {
+    const fig = video.closest('figure');
+    let near = false, seen = false, held = false;
+    const play = () => { if ((seen || held) && video.src) video.play().catch(() => {}); };
+    // fetched whole, so it loops cleanly on servers without range requests (serve.ps1)
+    const files = {};
+    const file = (src) => files[src] = files[src] || fetch(src)
+      .then((r) => { if (!r.ok) throw new Error(`animation ${r.status}`); return r.blob(); })
+      .then((b) => URL.createObjectURL(new Blob([b], { type: 'video/mp4' })))
+      .catch((err) => { delete files[src]; throw err; });
+    const load = () => {
+      if (near) return;
+      near = true;
+      file(isDesktop() ? video.dataset.loop : video.dataset.loopSmall)
+        .then((url) => { video.src = url; play(); })
+        .catch((err) => { near = false; console.warn('animation unavailable', err); });
+    };
+    loops.set(video, {
+      full: () => file(video.dataset.loop),
+      // keeps it running while it is open in the viewer, wherever the page is scrolled to
+      hold: (on) => { held = on; if (on) { load(); play(); } else if (!seen) video.pause(); },
+    });
+    video.muted = true;
+    video.addEventListener('playing', () => fig.classList.add('is-playing'));
+    new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) load();
+    }, { rootMargin: '150% 0px' }).observe(fig);
+    new IntersectionObserver(([e]) => {
+      seen = e.isIntersecting;
+      if (seen) play(); else if (!held) video.pause();
+    }).observe(fig);
   });
 }
 
@@ -623,18 +717,66 @@ function initStepper() {
     const mm = gsap.matchMedia();
     mm.add('(min-width: 821px)', () => {
       ScrollTrigger.create({
-        trigger: sec, pin: $('.stepper__pin', sec), start: 'top top', end: '+=240%', scrub: true,
+        trigger: sec, pin: $('.stepper__pin', sec), start: 'top top', end: `+=${imgs.length * 60}%`, scrub: true,
         onUpdate: (s) => set(Math.min(imgs.length - 1, Math.floor(s.progress * imgs.length))),
       });
     });
     mm.add('(max-width: 820px)', () => {
-      let timer;
-      const st = ScrollTrigger.create({
-        trigger: sec, start: 'top 70%', end: 'bottom 30%',
-        onToggle: (s) => { clearInterval(timer); if (s.isActive) timer = setInterval(() => set((cur + 1) % imgs.length), 2200); },
+      // The drawing stays put while the page scrolls through one stop per step.
+      const pin = $('.stepper__pin', sec);
+      const stops = imgs.map((_, k) => {
+        const stop = document.createElement('i');
+        stop.className = 'stepper__stop';
+        stop.style.setProperty('--k', k);
+        sec.appendChild(stop);
+        return stop;
       });
-      items.forEach((li, k) => li.addEventListener('click', () => set(k)));
-      return () => { clearInterval(timer); st.kill(); };
+      const measure = () => sec.style.setProperty('--pin-h', `${pin.offsetHeight}px`);
+      measure();
+      const ro = new ResizeObserver(measure);
+      ro.observe(pin);
+      const st = ScrollTrigger.create({
+        trigger: stops[0], start: 'top top', endTrigger: stops[stops.length - 1], end: 'top top',
+        onUpdate: (s) => set(Math.round(s.progress * (imgs.length - 1))),
+        onRefresh: (s) => set(Math.round(s.progress * (imgs.length - 1))),
+      });
+      // A hard flick would still rush past the lot, so on the way down the page is held for a moment
+      // at every step not yet seen. Menu links glide by untouched, and once seen the steps scroll freely.
+      const root = document.documentElement;
+      const seen = imgs.map(() => false);
+      let last = window.scrollY, byHand = false, heldAt = null, timer;
+      const release = () => { heldAt = null; root.classList.remove('is-held'); };
+      const onTouch = () => { byHand = true; };
+      const onScroll = () => {
+        if (heldAt !== null) { if (Math.abs(window.scrollY - heldAt) > 1) window.scrollTo(0, heldAt); return; }
+        const y = window.scrollY, from = last;
+        last = y;
+        if (lenis.isScrolling === 'smooth') byHand = false;
+        if (!byHand || y <= from) return;
+        const tops = stops.map((s) => Math.round(s.getBoundingClientRect().top + y));
+        const k = tops.findIndex((t, i) => !seen[i] && from < t && y >= t);
+        if (k < 0) return;
+        seen[k] = true;
+        heldAt = last = tops[k];
+        root.classList.add('is-held');
+        window.scrollTo(0, heldAt);
+        set(k);
+        timer = setTimeout(release, 600);
+      };
+      window.addEventListener('touchmove', onTouch, { passive: true });
+      window.addEventListener('scroll', onScroll, { passive: true });
+      const picks = items.map((li, k) => {
+        const pick = () => lenis.scrollTo(stops[k], { duration: 0.8 });
+        li.addEventListener('click', pick);
+        return () => li.removeEventListener('click', pick);
+      });
+      return () => {
+        window.removeEventListener('touchmove', onTouch);
+        window.removeEventListener('scroll', onScroll);
+        clearTimeout(timer); release(); ro.disconnect(); st.kill();
+        picks.forEach((un) => un());
+        stops.forEach((s) => s.remove());
+      };
     });
   });
 }
@@ -743,7 +885,7 @@ function initCycle() {
   ScrollTrigger.create({
     trigger: sec, start: 'top 300%', once: true,
     onEnter: () => {
-      try { lc = createLifecycle(canvas, { mobile: !isDesktop() }); window.lifecycle = lc; }
+      try { lc = createLifecycle(canvas, { mobile: !isDesktop(), sound }); window.lifecycle = lc; }
       catch (err) { console.warn('life cycle viewer unavailable', err); return; }
       lc.ready.then(({ anchors }) => {
         view.classList.add('is-ready');
@@ -821,6 +963,119 @@ function initCycle() {
 }
 
 /* ------------------------------------------------------------------ */
+/* development cycle (Design Studio V)                                 */
+/* ------------------------------------------------------------------ */
+// Ten Rhino development models on one timeline u ∈ [0, 9]; six of them are the named steps, the four between
+// the second and third are the studies that led from the opened site to the first entrances.
+function initDevCycle() {
+  const sec = $('[data-devcycle]');
+  if (!sec) return;
+  const view = $('.lc-view', sec), canvas = $('.lc-canvas', sec), poster = $('.dc-poster', sec), note = $('.dc-note', sec);
+  const titleNum = $('.lc-title__num', sec), titleName = $('.lc-title__name', sec);
+  const bar = $('.lc-bar', sec), rail = $('.lc-bar__rail', sec), fill = $('.lc-bar__fill', sec), handle = $('.lc-bar__handle', sec), read = $('.lc-bar__read', sec);
+  const stops = $$('.lc-bar__stops button', sec);
+  // [model, number, name, note, still]: the six steps, with the four studies that led to the third
+  const STEPS = [
+    [0, '01', 'Pre-existence', 'Concrete fences and a single-purpose football pitch cut Building O off from the upper campus.', 1],
+    [1, '02', 'Barrier breaking', 'The fences go first: the corner of the campus opens up to the city.', 2],
+    [2, '2.1', 'Pre-roof additions', '', 3],
+    [3, '2.2', 'Subdivision', '', 3],
+    [4, '2.3', 'Shape manipulation', '', 3],
+    [5, '2.4', 'Grasshopper roofs', '', 3],
+    [6, '03', 'Entrance directions', 'Parasitic tissue grows where people arrive, sized by an agent-based commuter simulation.', 3],
+    [7, '04', 'New pedestrian paths', 'A larger pedestrian system guides users from every direction to the entrances.', 4],
+    [8, '05', 'Parasite logic', 'Scaffolding and ETFE panels form a tumour-like structure that intersects the original volume.', 5],
+    [9, '06', 'Sports field grid', 'A court for basketball, football and volleyball, shaped by the vectors of the new entrances.', 6],
+  ];
+  // share of the scroll each transition gets; the parasite takes its time
+  const LEG = [1.4, 0.55, 1.3, 0.95, 0.95, 1.1, 1, 1.9, 1.1];
+  const SUM = LEG.reduce((a, b) => a + b, 0);
+  const uOf = (p) => {
+    let acc = 0;
+    for (let k = 0; k < LEG.length; k++) {
+      const w = LEG[k] / SUM;
+      if (p <= acc + w || k === LEG.length - 1) return k + Math.min(1, Math.max(0, (p - acc) / w));
+      acc += w;
+    }
+    return LEG.length;
+  };
+  const pOf = (v) => {
+    const k = Math.min(LEG.length - 1, Math.floor(v));
+    return (LEG.slice(0, k).reduce((a, b) => a + b, 0) + LEG[k] * (v - k)) / SUM;
+  };
+  stops.forEach((b, k) => {
+    const li = b.parentElement, tick = document.createElement('i');
+    tick.className = 'lc-bar__tick';
+    li.style.left = tick.style.left = pOf(STEPS[k][0]) * 100 + '%';
+    rail.insertBefore(tick, handle);
+  });
+
+  let dc = null, p = 0, step = -1;
+  const setP = (v) => {
+    p = Math.max(0, Math.min(1, v));
+    const u = uOf(p), pct = p * 100;
+    if (dc) dc.setTime(u);
+    fill.style.width = pct + '%';
+    handle.style.left = pct + '%';
+    read.style.transform = `translateX(calc(${-pct}% - ${(11 * (50 - pct)) / 50}px))`;
+    // a step owns the approach to its model: its name shows from halfway into the transition
+    let s = 0;
+    STEPS.forEach(([at], k) => { if (u >= at - 0.5) s = k; });
+    read.textContent = STEPS[s][2].toUpperCase();
+    bar.setAttribute('aria-valuenow', Math.round(pct));
+    bar.setAttribute('aria-valuetext', read.textContent.toLowerCase());
+    if (s !== step) {
+      step = s;
+      titleNum.textContent = STEPS[s][1];
+      titleName.textContent = STEPS[s][2];
+      note.textContent = STEPS[s][3];
+      stops.forEach((b, k) => b.classList.toggle('is-active', k === s));
+      if (view.classList.contains('is-still')) poster.src = `assets/img/ds5-step-${STEPS[s][4]}.webp`;
+    }
+  };
+  setP(0);
+  // without WebGL (or the model) the renders of the six steps stand in
+  const still = (err) => { console.warn('development cycle: showing the renders instead', err); view.classList.add('is-still'); poster.src = `assets/img/ds5-step-${STEPS[step][4]}.webp`; };
+
+  const st = ScrollTrigger.create({
+    trigger: sec, pin: $('.cycle__pin', sec), start: 'top top', end: '+=' + Math.round(85 * SUM) + '%', scrub: true,
+    onUpdate: (s) => setP(s.progress),
+  });
+  ScrollTrigger.create({ trigger: sec, start: 'top bottom', end: 'bottom top', onToggle: (s) => { if (dc) dc.setActive(s.isActive); } });
+  ScrollTrigger.create({
+    trigger: sec, start: 'top 300%', once: true,
+    onEnter: () => {
+      try { dc = createDevCycle(canvas, { mobile: !isDesktop(), sound }); } catch (err) { still(err); return; }
+      dc.ready.then(() => {
+        view.classList.add('is-ready');
+        dc.setTime(uOf(p));
+        const r = sec.getBoundingClientRect();
+        dc.setActive(r.top < window.innerHeight && r.bottom > 0);
+      }).catch(still);
+    },
+  });
+
+  const toP = (v, smooth) => lenis.scrollTo(st.start + Math.max(0, Math.min(1, v)) * (st.end - st.start), smooth ? { duration: 1.6 } : { immediate: true, force: true });
+  const fromPointer = (e) => { const r = rail.getBoundingClientRect(); return (e.clientX - r.left) / r.width; };
+  let dragging = false;
+  bar.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    dragging = true; bar.setPointerCapture(e.pointerId); toP(fromPointer(e), false);
+  });
+  bar.addEventListener('pointermove', (e) => { if (dragging) toP(fromPointer(e), false); });
+  const stop = () => { dragging = false; };
+  bar.addEventListener('pointerup', stop);
+  bar.addEventListener('pointercancel', stop);
+  bar.addEventListener('keydown', (e) => {
+    const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+    if (d) { e.preventDefault(); toP(pOf(STEPS[Math.max(0, Math.min(STEPS.length - 1, step + d))][0]), true); }
+    if (e.key === 'Home') { e.preventDefault(); toP(0, true); }
+    if (e.key === 'End') { e.preventDefault(); toP(1, true); }
+  });
+  stops.forEach((b, k) => b.addEventListener('click', () => toP(pOf(STEPS[k][0]), true)));
+}
+
+/* ------------------------------------------------------------------ */
 /* programme list (Design Studio IV)                                   */
 /* ------------------------------------------------------------------ */
 function initProgram() {
@@ -874,8 +1129,21 @@ function orderUnitPaths(svg, mode) {
   paths.forEach((p, i) => p.style.setProperty('--o', ((k[i] - lo) / (hi - lo || 1)).toFixed(3)));
 }
 
+// the moments, in seconds, at which `most` of a unit's outlines begin to show (each waits --o * 1.2 s in style.css)
+function unitBeats(card, most) {
+  const o = $$('svg.unit__ico path', card).map((p) => +p.style.getPropertyValue('--o') * 1.2).sort((a, b) => a - b);
+  const n = Math.min(most, o.length);
+  return Array.from({ length: n }, (_, k) => o[Math.round(k * (o.length - 1) / Math.max(1, n - 1))]);
+}
+
 function initUnits() {
-  $$('.unit').forEach((card) => {
+  const library = $('.units');
+  if (library) ScrollTrigger.create({ trigger: library, start: 'top 80%', end: 'bottom 20%', onToggle: (s) => sound.hold('factory', s.isActive ? 1 : 0) });
+  $$('.unit').forEach((card, unit) => {
+    const clatter = () => {
+      const beats = unitBeats(card, 7), r = card.getBoundingClientRect();
+      if (beats.length && !reduced) sound.assemble(unit, beats, 1.9, ((r.left + r.width / 2) / window.innerWidth - 0.5) * 1.2);
+    };
     const img = $('img.unit__ico', card);
     if (!img) return;
     // inline the drawing so each outline can be animated (the <img> stays if this fails)
@@ -890,11 +1158,12 @@ function initUnits() {
       orderUnitPaths(svg, svg.dataset.build);
     }).catch(() => {});
     // drawn in when first seen; pointing at the card draws it again
-    ScrollTrigger.create({ trigger: card, start: 'top 85%', once: true, onEnter: () => card.classList.add('is-drawn') });
+    ScrollTrigger.create({ trigger: card, start: 'top 85%', once: true, onEnter: () => { card.classList.add('is-drawn'); clatter(); } });
     card.addEventListener('pointerenter', () => {
       card.classList.remove('is-drawn');
       void card.offsetWidth;
       card.classList.add('is-drawn');
+      clatter();
     });
   });
 }
@@ -1032,43 +1301,6 @@ function initPano() {
 }
 
 /* ------------------------------------------------------------------ */
-/* vector field scrub (Design Studio III)                              */
-/* ------------------------------------------------------------------ */
-function initField() {
-  $$('[data-field]').forEach((stage) => {
-    const imgs = $$('img', stage);
-    const steps = $$('.field__steps span', stage.parentElement);
-    const bar = $('.field__bar span', stage);
-    warm(imgs, stage);
-    let cur = 0;
-    const set = (i) => {
-      if (i === cur) return;
-      cur = i;
-      imgs.forEach((im, k) => im.classList.toggle('is-active', k === i));
-      steps.forEach((s, k) => s.classList.toggle('is-active', k === i));
-    };
-    const fromRatio = (r) => { bar.style.transform = `scaleX(${Math.max(0.02, r)})`; set(Math.min(3, Math.floor(r * 4))); };
-    // moving across the model still scrubs it; scrolling always takes over again
-    stage.addEventListener('pointermove', (e) => {
-      if (e.pointerType !== 'mouse') return;
-      const r = stage.getBoundingClientRect();
-      fromRatio(gsap.utils.clamp(0, 0.999, (e.clientX - r.left) / r.width));
-    });
-    // the page holds still while the four stages play out, one scroll-length each
-    const field = stage.closest('.field');
-    ScrollTrigger.create({
-      trigger: field,
-      pin: true,
-      start: () => (field.offsetHeight < window.innerHeight - 140 ? 'center center' : 'top 64px'),
-      end: '+=260%',
-      scrub: true,
-      invalidateOnRefresh: true,
-      onUpdate: (s) => fromRatio(Math.min(0.999, s.progress)),
-    });
-  });
-}
-
-/* ------------------------------------------------------------------ */
 /* skills meters                                                       */
 /* ------------------------------------------------------------------ */
 function initMeters() {
@@ -1136,6 +1368,8 @@ function initContact() {
 /* ------------------------------------------------------------------ */
 /* phone lightbox: tap an image to study it full screen                */
 /* ------------------------------------------------------------------ */
+// every group of hand sketches on the page: opening one, or going on to the next, sounds like paper
+const SKETCHES = '.sketches__row, .sketch-row, .sk-grid__inner, .rail--dev, .triptych';
 function initLightbox() {
   const touchLike = window.matchMedia('(max-width: 820px), (pointer: coarse)');
   const lb = document.createElement('div');
@@ -1144,7 +1378,13 @@ function initLightbox() {
   lb.setAttribute('aria-modal', 'true');
   lb.setAttribute('aria-label', 'Image viewer');
   lb.innerHTML = `
-    <div class="lb__stage"><img class="lb__img" alt=""></div>
+    <div class="lb__stage">
+      <img class="lb__img" alt="">
+      <div class="lb__live" hidden>
+        <canvas></canvas><video muted loop playsinline disablepictureinpicture aria-hidden="true"></video>
+        <button class="egg" type="button" aria-label="Figure on the balcony above entrance C: play a sound"></button>
+      </div>
+    </div>
     <button class="lb__nav lb__nav--prev" type="button" aria-label="Previous image">←</button>
     <button class="lb__nav lb__nav--next" type="button" aria-label="Next image">→</button>
     <div class="lb__bar">
@@ -1152,7 +1392,7 @@ function initLightbox() {
       <button class="lb__close" type="button" aria-label="Close image viewer">✕</button>
     </div>
     <p class="lb__cap"></p>
-    <p class="lb__hint px">${touchLike.matches ? 'PINCH TO ZOOM · SWIPE FOR NEXT' : 'SCROLL TO ZOOM · ← → FOR NEXT · ESC TO CLOSE'}</p>`;
+    <p class="lb__hint px"></p>`;
   document.body.appendChild(lb);
   const stage = $('.lb__stage', lb);
   const img = $('.lb__img', lb);
@@ -1162,18 +1402,73 @@ function initLightbox() {
   let group = [], idx = 0;
   // view transform
   let s = 1, tx = 0, ty = 0;
+  let view = img;   // the picture, or the stand for a playing animation
   const apply = (anim) => {
-    img.style.transition = anim ? 'transform .3s cubic-bezier(.16,1,.3,1)' : 'none';
-    img.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
+    view.style.transition = anim ? 'transform .3s cubic-bezier(.16,1,.3,1)' : 'none';
+    view.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
+    view.style.setProperty('--s', s);
   };
   const clampPan = () => {
     const r = stage.getBoundingClientRect();
-    const w = img.offsetWidth * s, h = img.offsetHeight * s;
+    const w = view.offsetWidth * s, h = view.offsetHeight * s;
     const mx = Math.max(0, (w - r.width) / 2), my = Math.max(0, (h - r.height) / 2);
     tx = Math.max(-mx, Math.min(mx, tx));
     ty = Math.max(-my, Math.min(my, ty));
   };
   const reset = () => { s = 1; tx = 0; ty = 0; apply(false); };
+
+  // an animation opens without stopping: the viewer mirrors the one playing on the page, and
+  // hands over to the full-size film at the moment both show the same frame
+  const live = $('.lb__live', lb), mirror = $('canvas', live), film = $('video', live), liveEgg = $('.egg', live);
+  const brush = mirror.getContext('2d');
+  let source = null, raf = 0, fade = 0;
+  film.muted = true;
+  const stopLive = () => {
+    clearTimeout(fade);
+    if (!source) return;
+    cancelAnimationFrame(raf);
+    loops.get(source).hold(false);
+    source = null;
+    film.pause(); film.removeAttribute('src'); film.load();
+    live.classList.remove('is-film');
+  };
+  const startLive = (video, still) => {
+    source = video;
+    const loop = loops.get(video);
+    loop.hold(true);
+    let at = -1, lead = 0.5, started = false;   // the moment the film is waiting at, and how far ahead that is
+    const paint = (pic, w, h) => {
+      if (mirror.width !== w || mirror.height !== h) { mirror.width = w; mirror.height = h; }
+      brush.drawImage(pic, 0, 0, w, h);
+    };
+    if (still.naturalWidth) paint(still, still.naturalWidth, still.naturalHeight);
+    const frame = () => {
+      if (source !== video) return;
+      if (video.readyState >= 2 && video.videoWidth) paint(video, video.videoWidth, video.videoHeight);
+      if (film.readyState >= 1 && !started && video.duration) {
+        const d = video.duration;
+        const late = at < 0 ? 1 : ((video.currentTime - at + d * 1.5) % d) - d / 2;   // > 0 once the page has reached it
+        if (late > 0.2) { at = (video.currentTime + lead) % d; film.currentTime = at; lead = Math.min(4, lead * 1.6); }   // a slow device gets longer
+        else if (late >= 0 && !film.seeking && film.readyState >= 3) {
+          started = true;
+          film.play().catch(() => { started = false; at = -1; });
+        }
+      }
+      if (started && !film.paused && film.currentTime !== at) { live.classList.add('is-film'); return; }
+      raf = requestAnimationFrame(frame);
+    };
+    frame();
+    loop.full().then((url) => { if (source === video) film.src = url; }).catch(() => {});   // the mirror carries on
+  };
+  // the figure on the balcony answers here too
+  const tapEgg = () => {
+    const egg = source && $('[data-egg]', source.closest('figure'));
+    if (!egg) return;
+    egg.click();
+    liveEgg.classList.remove('is-playing'); void liveEgg.offsetWidth;
+    liveEgg.classList.toggle('is-playing', egg.classList.contains('is-playing'));
+  };
+  liveEgg.addEventListener('click', (e) => { e.stopPropagation(); tapEgg(); });
 
   const captionOf = (el) => {
     // loose images in a marked gallery speak for themselves (their alt), not for the whole project
@@ -1185,16 +1480,26 @@ function initLightbox() {
     idx = (i + group.length) % group.length;
     const el = group[idx];
     // a high-resolution scan, where one exists, for studying the detail
-    img.src = el.dataset.full || el.currentSrc || el.src;
-    img.alt = el.alt || '';
+    const video = el.parentElement.querySelector(':scope > video[data-loop]');
+    const plays = !!video && loops.has(video);
+    stopLive();
+    view = plays ? live : img;
+    img.hidden = plays; live.hidden = !plays;
+    if (plays) startLive(video, el);
+    else { img.src = el.dataset.full || el.currentSrc || el.src; img.alt = el.alt || ''; }
+    if (el.closest(SKETCHES)) sound.paper();
     cap.textContent = captionOf(el);
     count.textContent = group.length > 1 ? `${idx + 1} / ${group.length}` : '';
     lb.classList.toggle('has-nav', group.length > 1);
+    $('.lb__hint', lb).textContent = [touchLike.matches ? 'PINCH TO ZOOM' : 'SCROLL TO ZOOM',
+      group.length > 1 && (touchLike.matches ? 'SWIPE FOR NEXT' : '← → FOR NEXT'),
+      touchLike.matches ? group.length < 2 && 'SWIPE DOWN TO CLOSE' : 'ESC TO CLOSE'].filter(Boolean).join(' · ');
     reset();
   };
   const open = (el) => {
-    // a marked gallery steps through itself; elsewhere the whole project is the set
-    const scope = el.closest('[data-lightbox]') || el.closest('.project, section') || document.body;
+    // a marked gallery steps through itself; elsewhere the whole project is the set (on desktop the
+    // animation opens alone, since the drawings around it have their lens)
+    const scope = el.closest('[data-lightbox]') || (!touchLike.matches && el.closest('.axo')) || el.closest('.project, section') || document.body;
     group = $$('img', scope).filter(eligible).filter((im, k, arr) => arr.findIndex((o) => o.getAttribute('src') === im.getAttribute('src')) === k);
     show(Math.max(0, group.findIndex((im) => im.getAttribute('src') === el.getAttribute('src'))));
     lb.classList.add('is-open');
@@ -1205,6 +1510,7 @@ function initLightbox() {
   const close = () => {
     lb.classList.remove('is-open');
     document.body.classList.remove('lb-open');
+    fade = setTimeout(stopLive, 350);   // still moving while the viewer fades out
     lenis.start();
   };
   const eligible = (im) => im.closest('main') && !im.closest('.lb, .hero') && im.naturalWidth !== 1;
@@ -1214,24 +1520,29 @@ function initLightbox() {
   document.addEventListener('pointerdown', (e) => { downX = e.clientX; downY = e.clientY; }, true);
   document.addEventListener('click', (e) => {
     if (lb.classList.contains('is-open')) return;
-    const card = e.target.closest('[data-lightbox] .rail__item, [data-lightbox] figure');
+    const card = e.target.closest('.rail__item, [data-lightbox] figure'); // rail pictures let the tap through to their card
     const im = e.target.closest('img') || (card && card.querySelector('img'));
     if (!im || !eligible(im) || e.target.closest('a, button')) return;
     // phones open any picture; on desktop only the marked galleries do (drawings keep their lens)
-    if (!touchLike.matches && !im.closest('[data-lightbox]')) return;
+    if (!touchLike.matches && !im.closest('[data-lightbox], .axo')) return;
     if (Math.hypot(e.clientX - downX, e.clientY - downY) > 10) return;
     e.preventDefault();
     open(im);
   });
 
+  $$('.axo__open').forEach((b) => b.addEventListener('click', () => open($('img', b.closest('.axo')))));
   $('.lb__close', lb).addEventListener('click', close);
   $('.lb__nav--prev', lb).addEventListener('click', () => show(idx - 1));
   $('.lb__nav--next', lb).addEventListener('click', () => show(idx + 1));
   // clicking the dark area around the picture closes it
   stage.addEventListener('click', (e) => {
-    const r = img.getBoundingClientRect();
-    const onPicture = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-    if (!onPicture && s <= 1.01 && Math.hypot(e.clientX - downX, e.clientY - downY) < 8) close();
+    if (Math.hypot(e.clientX - downX, e.clientY - downY) >= 8) return;
+    const on = (el) => {
+      const r = el.getBoundingClientRect();
+      return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    };
+    if (source && on(liveEgg)) tapEgg();
+    else if (!on(view) && s <= 1.01) close();
   });
   // mouse wheel zooms around the pointer
   stage.addEventListener('wheel', (e) => {
@@ -1313,6 +1624,69 @@ function initLightbox() {
   stage.addEventListener('pointercancel', end);
 }
 
+/* ------------------------------------------------------------------ */
+/* the figure on the balcony: a click plays a short sound              */
+/* ------------------------------------------------------------------ */
+function initEgg() {
+  const btn = $('[data-egg]');
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!btn || !AC) return;
+  let ctx, file, master, timer, turn = 0;
+  // the recording named in data-egg, if that file is there; otherwise the chime below
+  const load = () => fetch(btn.dataset.egg)
+    .then((r) => { if (!r.ok) throw new Error('no recording'); return r.arrayBuffer(); })
+    .then((b) => ctx.decodeAudioData(b)).catch(() => null);
+  // an original chime: soft bells over a low hum. [start, frequency, length, level]
+  const NOTES = [[0, 392, 1.1, 0.5], [0.16, 440, 1.1, 0.45], [0.32, 659.26, 1.4, 0.5], [0.72, 554.37, 1.9, 0.5], [0.72, 220, 2.2, 0.3]];
+  const chime = (out) => {
+    const t0 = ctx.currentTime + 0.03;
+    NOTES.forEach(([at, f, len, lv]) => [[1, 1], [2, 0.28], [4.02, 0.09]].forEach(([k, a]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = f * k;
+      g.gain.setValueAtTime(0, t0 + at);
+      g.gain.linearRampToValueAtTime(lv * a, t0 + at + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + len / Math.sqrt(k));
+      o.connect(g).connect(out); o.start(t0 + at); o.stop(t0 + at + len);
+    }));
+    return 3;
+  };
+  btn.addEventListener('click', async () => {
+    if (sound.muted()) return;
+    const me = ++turn;
+    ctx = ctx || new AC();
+    ctx.resume();
+    if (master) { master.gain.setTargetAtTime(0, ctx.currentTime, 0.02); master = null; }   // a second click starts over
+    btn.classList.remove('is-playing'); void btn.offsetWidth; btn.classList.add('is-playing');
+    const buf = await (file = file || load());
+    if (me !== turn) return;
+    const out = master = ctx.createGain();
+    out.gain.value = 0.5; out.connect(ctx.destination);
+    let len;
+    if (buf) {
+      // quiet and loud recordings come out at the same comfortable level
+      let peak = 0.01;
+      for (let c = 0; c < buf.numberOfChannels; c++) for (const v of buf.getChannelData(c)) peak = Math.max(peak, Math.abs(v));
+      out.gain.value = Math.min(4, 0.6 / peak);
+      const n = ctx.createBufferSource(); n.buffer = buf; n.connect(out); n.start(); len = buf.duration;
+    }
+    else len = chime(out);
+    btn.dataset.source = buf ? 'recording' : 'chime';
+    sound.duck(len);
+    clearTimeout(timer); timer = setTimeout(() => btn.classList.remove('is-playing'), Math.max(2, len) * 1000);
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* TORXA: simulation, 3D catalogue, final sleeve, sleeve maker         */
+/* ------------------------------------------------------------------ */
+function initTorxa() {
+  createTorxa($('#torxa'), {
+    ticker: gsap.ticker, lenis, reduced, finePointer,
+    webgl: !!hero, // the drawings stay where the browser has no WebGL
+    onLayout: () => ScrollTrigger.refresh(),
+  });
+}
+
 /* refresh trigger positions as lazy images land */
 function initLazyRefresh() {
   let t;
@@ -1332,24 +1706,28 @@ document.fonts.ready.then(() => {
   initMagnetic();
   initHud();
   initHeroScroll();
+  initSound();
+  initTorxa(); // first of the sections: it changes the height of the page
   initOpeners();
   initReveals();
   initCubeMenu();
   initLens();
+  initLoops();
   initRails();
   initStepper();
   initHScroll();
+  initDevCycle();
   initCycle();
   initProgram();
   initTilt();
   initUnits();
   initMarquees();
   initPano();
-  initField();
   initMeters();
   initDetails();
   initContact();
   initLightbox();
+  initEgg();
   initLazyRefresh();
   ScrollTrigger.sort();
   ScrollTrigger.refresh();

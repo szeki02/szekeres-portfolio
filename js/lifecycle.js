@@ -3,6 +3,7 @@
 // recovered from the Rhino file. One timeline value u ∈ [0, 4] drives all of it on the GPU.
 import * as THREE from 'three';
 import { buildVegetation, loadTreeModels } from './vegetation.js';
+import { lead, motion, follow } from './moves.js';
 
 const PER_ROW = 64;   // tracks per texture row
 const TEXELS = 7;     // texels per track
@@ -298,12 +299,27 @@ function floodLevel(u) {
   return FLOOD.peak * s(FLOOD.rise[0], FLOOD.rise[1], u) * (1 - s(FLOOD.drain[0], FLOOD.drain[1], u));
 }
 
+// What the pieces sound like as they come and go, and how many of a kind are heard in one transition.
+const MOST = { rubble: 18, fence: 16, wood: 32, crack: 18, tick: 10, block: 10, steel: 4, thatch: 6 };
+const MATTER = { wood: 'wood', stilts: 'wood', thatch: 'thatch', 'solar sail support': 'steel', Glass: 'tick', 'gabion basket': 'rubble', 'pebbly?': 'rubble', 'drystack brick': 'block' };
+// two textures follow how much is moving: concrete crumbling and grinding, and plants growing. [demolition,
+// rehabilitation, new structure, decay], how loud each may get. The river and the birds have their own, which carry on
+// while the timeline rests
+const CRUMBLE = [1, 0.5, 0, 0.7], BRUSH = [0, 0.6, 0, 0.35];
+// how fast the textures keep up with the picture, in seconds: [rising, falling]
+const LAG = { crumble: [0.03, 0.08], brush: [0.04, 0.08], water: [0.12, 0.2], birds: [0.25, 0.25] };
+
+// how loud the river is: a quiet flow at all times, a rush in the flood; and the birds, which come as the water drains
+const RIVER = 0.06;
+const riverSound = (u) => RIVER + (1 - RIVER) * Math.pow(floodLevel(u) / FLOOD.peak, 1.5);
+const birdSound = (u) => Math.min(1, Math.max(0, (u - 3.7) / 0.25));
+
 // deterministic random so the choreography is the same on every visit
 function rng(seed) {
   return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-export function createLifecycle(canvas, { mobile = false } = {}) {
+export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // neutral keeps Rhino's white plaster white, like the diagram's model renders
@@ -334,8 +350,11 @@ export function createLifecycle(canvas, { mobile = false } = {}) {
   // uFlood: metres the river stands above normal; uFlowT: distance its surface has travelled (speeds up in the flood)
   const uniforms = { uTracks: { value: null }, uTime: { value: 0 }, uClock: { value: 0 }, uFlood: { value: 0 }, uFlowT: { value: 0 } };
   let vegInfo = null, flowDirDbg = null, riverDbg = null;
-  const state = { u: 0, uT: 0, active: false, ready: false, w: 1, h: 1, az: 0, azT: 0, drag: false, zoom: 1 };
+  const state = { u: 0, uT: 0, heard: 0, active: false, ready: false, w: 1, h: 1, az: 0, azT: 0, drag: false, zoom: 1 };
   const anchors = [];
+  let sounds = [];
+  const crumble = motion(4, CRUMBLE), brush = motion(4, BRUSH);
+  const play = sound && follow(sound, [], 4);
   let focus = new THREE.Vector3(), radius = 100, waterDir = new THREE.Vector3(0, 0, 1);
 
   const ready = Promise.all([
@@ -378,6 +397,8 @@ export function createLifecycle(canvas, { mobile = false } = {}) {
     // the old club building, under its canopy (Rhino colour 205,203,171)
     const canopyTracks = tracks.filter((t) => t[0] === 0 && mats[t[2]].rgb.join() === '205,203,171');
     const club = canopyTracks.length ? [canopyTracks.reduce((s, t) => s + t[3][0], 0) / canopyTracks.length, canopyTracks.reduce((s, t) => s + t[3][2], 0) / canopyTracks.length] : null;
+    const heard = {};
+    const hear = (voice, u, c, w) => (heard[`${voice} ${Math.floor(u)}`] ||= []).push({ u, voice, w, loud: Math.min(1.15, 0.55 + 0.12 * w), at: new THREE.Vector3(...c) });
     tracks.forEach((t, i) => {
       const [b, d, mi, c, size] = t;
       const move = t[6];
@@ -437,7 +458,51 @@ export function createLifecycle(canvas, { mobile = false } = {}) {
         put(6, c[0], c[1], c[2], dilap);
       }
       put(5, r1, fall, r2, move ? 0.35 : dur);
+
+      // heard at the moment the eye catches it, worked out from the movement in the shader above: halfway out of the
+      // ground, landing, giving way, hitting something. What only fades makes no sound
+      const matter = MATTER[m.name] || (b === 3 ? (tiny ? 'tick' : 'block') : 'fence');
+      const len = move ? 0.35 : dur, tall = size[1];
+      const came = b - 1 + Math.min(dIn, 1 - dur), went = d + Math.min(dOut, 1 - dur);
+      // its part of the picture: about how wide it is, in metres
+      const w = Math.min(20, Math.sqrt(size[0] * size[1] + size[1] * size[2] + size[0] * size[2]));
+      if (inT === IN.rise) {
+        hear(b === 1 ? 'rubble' : matter, came + len * (1 - Math.cbrt(0.5 * tall / (tall + 1.5))), c, w);
+        crumble.add(came + len * (1 - Math.cbrt(tall / (tall + 1.5))), came + len, w, (p) => (1 - p) * (1 - p));
+      }
+      if (inT === IN.build || inT === IN.settle) hear(matter, came + len * (1 - Math.cbrt(0.2 / (inT === IN.build ? 9 : 3))), c, w);
+      if (outT === OUT.crumble) {
+        const gone = Math.sqrt(tall / (tall + 2));
+        hear('rubble', went + len * 0.2, c, w);
+        hear('rubble', went + len * gone * 0.8, c, w);
+        crumble.add(went, went + len * gone, w, (p) => p);
+      }
+      if (outT === OUT.sink) {
+        const gone = tall / (tall + 0.5);
+        hear(matter, went + len * gone * 0.5, c, w);
+        if (d === 1) crumble.add(went, went + len * gone, w);
+      }
+      if (outT === OUT.collapse) {
+        hear('crack', went + len * 0.12, c, w);
+        hear(matter, went + len * 0.7, c, w);
+        crumble.add(went, went + len * 0.8, w, (p) => p);
+      }
+      // the ground plates of the old site give way to the new ones all at once
+      if (inT === IN.swap && b === 2) hear('block', 1.5, c, w);
+      // the old roof: its slabs sag and break open, its members hang askew, and some drop out at one moment
+      if (dilap === 1) crumble.add(0.25, 0.85, w);
+      if (dilap === 2) hear('crack', 0.25 + 0.6 * r1, c, w);
+      if (dilap === 3) hear('crack', 0.49, c, w);
+      // the decay: a piece tears loose, and comes to rest with a blow as its fall ends
+      if (move) {
+        const from = 3 + data[base + 15], far = Math.min(1, Math.hypot(data[base + 12], data[base + 13], data[base + 14]) + Math.abs(move.ang));
+        hear('crack', from + len * 0.12, c, w * far);
+        hear(matter === 'thatch' ? 'thatch' : 'wood', from + len * 0.93, c, w * far);
+        crumble.add(from, from + len, w * far, (p) => p);
+      }
     });
+    sounds = lead(heard, (key) => MOST[key.split(' ')[0]]);
+    crumble.finish();
     const tex = new THREE.DataTexture(data, PER_ROW * TEXELS, rows, THREE.RGBAFormat, THREE.FloatType);
     tex.minFilter = tex.magFilter = THREE.NearestFilter;
     tex.needsUpdate = true;
@@ -655,6 +720,8 @@ export function createLifecycle(canvas, { mobile = false } = {}) {
           const sail = tracks.filter((t) => t[0] === 3 && mats[t[2]].rgb.join() === '205,203,171').sort((p, q) => q[4][0] * q[4][2] - p[4][0] * p[4][2])[0];
           return sail ? { x: sail[3][0], z: sail[3][2] } : null;
         })() });
+      for (const [, , born] of vegInfo.reedSpots) brush.add(born, born + 0.35, 1, (p) => p * (1 - p));   // as they grow in the shader
+      brush.finish();
       const setAnchor = (text, pos) => { const a = anchors.find((x) => x.text === text); if (a && pos) a.pos = pos; };
       setAnchor('Reed cultivation', vegInfo.reedCentre);
       setAnchor('Revitalised ecosystem', vegInfo.decayCentre || vegInfo.reedCentre);
@@ -795,7 +862,9 @@ export function createLifecycle(canvas, { mobile = false } = {}) {
     requestAnimationFrame(tick);
     if (!state.active || !state.ready) return;
     const dt = Math.min(clock.getDelta(), 0.05);
+    const before = state.u;
     state.u += (state.uT - state.u) * Math.min(1, dt * 7);
+    if (Math.abs(state.uT - state.u) < 1e-4) state.u = state.uT;
     state.az += (state.azT - state.az) * Math.min(1, dt * 4);
     uniforms.uTime.value = state.u;
     uniforms.uClock.value = clock.elapsedTime;
@@ -812,6 +881,17 @@ export function createLifecycle(canvas, { mobile = false } = {}) {
     camera.position.set(focus.x + Math.sin(ang) * dist, focus.y + dist * 0.85, focus.z + Math.cos(ang) * dist);
     camera.lookAt(focus.x, focus.y - radius * 0.05, focus.z);
     renderer.render(scene, camera);
+    if (play) {
+      // asked for a little early, where the timeline will be by the time the sound is out of the speakers
+      const heardAt = state.u + (state.uT - state.u) * (1 - Math.exp(-7 * sound.delay()));
+      const speed = dt ? Math.abs(state.u - before) / dt : 0, pace = speed > 4 ? 0 : Math.min(1, speed);
+      play(sounds, state.heard, heardAt, dt, (s) => Math.max(-0.6, Math.min(0.6, tmp.copy(s.at).project(camera).x * 0.6)), speed);
+      state.heard = heardAt;
+      sound.bed('crumble', pace * crumble.at(heardAt), 1, LAG.crumble);
+      sound.bed('brush', pace * brush.at(heardAt), 1, LAG.brush);
+      sound.bed('water', riverSound(heardAt), 1, LAG.water);
+      sound.bed('birds', birdSound(heardAt), 1, LAG.birds);
+    }
 
     // project anchors for the HTML labels
     for (const a of anchors) {
@@ -826,11 +906,11 @@ export function createLifecycle(canvas, { mobile = false } = {}) {
 
   return {
     ready,
-    debug: () => ({ river: riverDbg, flow: flowDirDbg && flowDirDbg.value.toArray(), sun: sun.position.toArray(), focus: focus.toArray(), radius, waterDir: waterDir.toArray(), cam: camera.position.toArray(), u: state.u, active: state.active, veg: vegInfo && vegInfo.counts, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
-    setTimeDirect(u) { state.uT = u; state.u = u; },
+    debug: () => ({ sounds, crumble, brush, river: riverDbg, flow: flowDirDbg && flowDirDbg.value.toArray(), sun: sun.position.toArray(), focus: focus.toArray(), radius, waterDir: waterDir.toArray(), cam: camera.position.toArray(), u: state.u, active: state.active, veg: vegInfo && vegInfo.counts, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
+    setTimeDirect(u) { state.uT = u; state.u = u; state.heard = u; },
     setZoom(z) { state.zoom = z; },
     setTime(u) { state.uT = u; },
-    setActive(v) { if (v && !state.active) clock.getDelta(); state.active = v; },
+    setActive(v) { if (v && !state.active) clock.getDelta(); if (!v && sound) ['crumble', 'brush', 'water', 'birds'].forEach((b) => sound.bed(b, 0)); state.active = v; },
     onFrame(fn) { listeners.push(fn); },
     resize,
   };

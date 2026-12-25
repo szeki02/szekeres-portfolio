@@ -69,6 +69,18 @@
     <div class="hud__clock"><span class="hud__label">BCN</span> <span class="clock" data-tz="Europe/Madrid">--:--</span> <span class="hud__label">BUD</span> <span class="clock" data-tz="Europe/Budapest">--:--</span></div>
   </div>
 
+  <div class="player">
+    <span class="player__now" hidden>
+      <span class="player__bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span class="player__song"><span class="player__title"></span><span class="player__by"></span></span>
+      <span class="player__info"></span>
+    </span>
+    <button class="player__mute" type="button">
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M0 4h3l3-3v10L3 8H0z"/><path class="player__waves" d="M8 4h1v4H8zM10 2h1v8h-1z"/><path class="player__cross" d="M8 4h1v1h1v1h1V5h1V4h-1v1h-1v2h1v1h1V7h-1V6h-1v1H9v1H8V7h1V5H8z"/></svg>
+      <span class="player__label">Mute</span>
+    </button>
+  </div>
+
   <div class="menu-overlay">
     <a href="#work">Work</a><a href="#about">About</a><a href="#experience">Experience</a><a href="#contact">Contact</a>
   </div>
@@ -79,10 +91,10 @@
     <a class="cm-item" href="#about" data-preview="assets/img/portrait.jpg" data-cursor="view"><span class="cm-num px">00</span><span class="cm-txt"><span class="cm-name">About me</span><span class="cm-cat">Background · Studios</span></span></a>
     <a class="cm-item" href="#cameroon" data-preview="assets/img/cam-pavilion.jpg" data-cursor="view"><span class="cm-num px">01</span><span class="cm-txt"><span class="cm-name">Cameroon École</span><span class="cm-cat">Built pavilion · School complex · 2025</span></span></a>
     <a class="cm-item" href="#garden" data-preview="assets/img/garden-hero.jpg" data-cursor="view"><span class="cm-num px">02</span><span class="cm-txt"><span class="cm-name">Garden Building</span><span class="cm-cat">Landscape · Construction · 2026</span></span></a>
-    <a class="cm-item" href="#studio4" data-preview="assets/img/ds4-hero.jpg" data-cursor="view"><span class="cm-num px">03</span><span class="cm-txt"><span class="cm-name">Design Studio IV</span><span class="cm-cat">Canoeing club, Zaragoza · 2025</span></span></a>
-    <a class="cm-item" href="#helsinki" data-preview="assets/img/hel-aerial.jpg" data-cursor="view"><span class="cm-num px">04</span><span class="cm-txt"><span class="cm-name">Helsinki ADM</span><span class="cm-cat">Competition · CAN Architects · 2024</span></span></a>
-    <a class="cm-item" href="#roviras" data-preview="assets/img/rc-planas-poster.jpg" data-cursor="view"><span class="cm-num px">05</span><span class="cm-txt"><span class="cm-name">Roviras Castelao</span><span class="cm-cat">Internship · Graphic design · 2023–25</span></span></a>
-    <a class="cm-item" href="#studio3" data-preview="assets/img/ds3-hero.jpg" data-cursor="view"><span class="cm-num px">06</span><span class="cm-txt"><span class="cm-name">Design Studio III</span><span class="cm-cat">Library, Nou Barris · 2024</span></span></a>
+    <a class="cm-item" href="#studio5" data-preview="assets/img/ds5-hero.jpg" data-cursor="view"><span class="cm-num px">03</span><span class="cm-txt"><span class="cm-name">Design Studio V</span><span class="cm-cat">Building “O”, Veszprém · 2026</span></span></a>
+    <a class="cm-item" href="#studio4" data-preview="assets/img/ds4-hero.jpg" data-cursor="view"><span class="cm-num px">04</span><span class="cm-txt"><span class="cm-name">Design Studio IV</span><span class="cm-cat">Canoeing club, Zaragoza · 2025</span></span></a>
+    <a class="cm-item" href="#helsinki" data-preview="assets/img/hel-aerial.jpg" data-cursor="view"><span class="cm-num px">05</span><span class="cm-txt"><span class="cm-name">Helsinki ADM</span><span class="cm-cat">Competition · CAN Architects · 2024</span></span></a>
+    <a class="cm-item" href="#torxa" data-preview="assets/img/tx-title-960.jpg" data-cursor="view"><span class="cm-num px">06</span><span class="cm-txt"><span class="cm-name">TORXA</span><span class="cm-cat">Lava lamp sleeve · Houdini · 2026</span></span></a>
     <a class="cm-item" href="#grid" data-preview="assets/img/grid-hero.jpg" data-cursor="view"><span class="cm-num px">07</span><span class="cm-txt"><span class="cm-name">GRID 808</span><span class="cm-cat">Art · Architecture · 2025</span></span></a>
   </nav>
 
@@ -230,7 +242,7 @@
 
         <div class="wrap sketches">
           <span class="px sketches__tag">SCHOOL CHAPEL · DESIGN DRAWINGS</span>
-          <div class="sketches__row">
+          <div class="sketches__row" data-lightbox data-cursor="view">
             <img src="assets/img/cam-sketch-1.jpg" alt="Chapel sketch" loading="lazy" decoding="async" data-reveal>
             <img src="assets/img/cam-sketch-2.jpg" alt="Chapel sketch" loading="lazy" decoding="async" data-reveal>
             <img src="assets/img/cam-sketch-3.jpg" alt="Chapel sketch" loading="lazy" decoding="async" data-reveal>
@@ -320,13 +332,219 @@
       </div>
     </article>
 
-    <!-- ============ 03 DESIGN STUDIO IV ============ -->
-    <article class="project" id="studio4" data-chapter="03" data-name="DESIGN STUDIO IV" data-coords="41.6488° N 0.8891° W">
+    <!-- ============ 03 DESIGN STUDIO V ============ -->
+    <article class="project" id="studio5" data-chapter="03" data-name="DESIGN STUDIO V" data-coords="47.0933° N 17.9115° E">
+      <header class="p-open">
+        <div class="p-open__media"><img src="assets/img/ds5-hero.jpg" alt="Aerial render of Building O with its orange parasitic structure" loading="lazy" decoding="async"></div>
+        <div class="p-open__shade"></div>
+        <div class="p-open__head">
+          <span class="p-num px">03 / 07</span>
+          <h2 class="p-title" data-split="chars">Design<br>Studio V</h2>
+          <p class="p-kicker">A parasite for Building “O” · University campus, Veszprém</p>
+        </div>
+        <dl class="p-meta">
+          <div><dt>Category</dt><dd>Architecture, Adaptive reuse</dd></div>
+          <div><dt>Tools</dt><dd>Rhino 3D, D5 Render, Agent-based simulation, Photoshop, InDesign</dd></div>
+          <div><dt>Year</dt><dd>2026</dd></div>
+          <div><dt>Location</dt><dd>Veszprém, Hungary</dd></div>
+        </dl>
+      </header>
+      <div class="p-body">
+        <div class="wrap p-intro">
+          <p class="p-lead" data-split="lines">Building “O” stands fenced off at the edge of a university campus. The project opens that corner to the city and lets a parasitic structure grow wherever people arrive.</p>
+          <div class="p-cols">
+            <p data-reveal>A café, learning studios, a student hub and a cultural centre turn the building into a lively centre of social interaction, not just between students and faculty but between the university and the city as well.</p>
+            <p data-reveal>The new tissue is made of <strong>scaffolding and ETFE panels</strong>. Inside the volume it takes up the building’s shape and replaces structural elements; once it leaves that context, it starts behaving erratically.</p>
+          </div>
+          <div class="badge" data-reveal><span class="badge__dot"></span>MOME · TUTORS: GERGELY BARCZA, SAROLTA BIHARY</div>
+        </div>
+
+        <!-- city and site -->
+        <div class="wrap site">
+          <figure class="site__map lens" data-zoom="2.2"><img src="assets/img/ds5-city.jpg" alt="Map of Veszprém with functions, green areas, roads and the 15-minute walking radius" loading="lazy" decoding="async"><figcaption>Veszprém: functions, green areas and the 15-minute walking radius</figcaption></figure>
+          <div class="site__head">
+            <div class="section-tag section-tag--dark"><span class="sq"></span>WHAT SHOULD I WORK ON?</div>
+            <h3 class="h3" data-split="words">Six problems,<br>one building.</h3>
+          </div>
+          <div class="cards cards--3">
+            <article class="card" data-reveal><div class="card__img"><img src="assets/img/ds5-site-separation.jpg" alt="Separation" loading="lazy" decoding="async"></div><h4>Separation</h4><p>The main issue of the site: the way into the campus is unintuitive. <em>Removing the concrete fences opens up the building and its surroundings.</em></p></article>
+            <article class="card" data-reveal><div class="card__img"><img src="assets/img/ds5-site-commons.jpg" alt="Commons" loading="lazy" decoding="async"></div><h4>Commons</h4><p>Whatever is not a classroom is where you spend time with your peers. <em>Commons should be deliberately formed, not leftover scraps.</em></p></article>
+            <article class="card" data-reveal><div class="card__img"><img src="assets/img/ds5-site-entrance.jpg" alt="Entrances" loading="lazy" decoding="async"></div><h4>Entrances</h4><p>The entrance is inaccessible and lacks character. <em>An open building can have more poignant ones.</em></p></article>
+            <article class="card" data-reveal><div class="card__img"><img src="assets/img/ds5-site-cars.jpg" alt="Cars" loading="lazy" decoding="async"></div><h4>Cars</h4><p>The sea of cars speaks for itself. <em>Condensed parking saves space for a communal park.</em></p></article>
+            <article class="card" data-reveal><div class="card__img"><img src="assets/img/ds5-site-kitchen.jpg" alt="Kitchen" loading="lazy" decoding="async"></div><h4>Kitchen</h4><p>Cramped tea kitchens, reserved for teachers. <em>The kitchen should be a place of interaction and community.</em></p></article>
+            <article class="card" data-reveal><div class="card__img"><img src="assets/img/ds5-site-sports.jpg" alt="Sports" loading="lazy" decoding="async"></div><h4>Sports</h4><p>The football pitch is popular, but takes up a lot of space for one game. <em>A more diverse field benefits everyone.</em></p></article>
+          </div>
+        </div>
+
+        <div class="wrap stats stats--ds5">
+          <div class="stat"><span class="stat__num" data-count="49">0</span><span class="stat__suf">%</span><span class="stat__lbl">Of the university district aged 15–39</span></div>
+          <div class="stat"><span class="stat__num" data-count="1219">0</span><span class="stat__suf"></span><span class="stat__lbl">Student beds within 15 minutes</span></div>
+          <div class="stat"><span class="stat__num" data-count="19">0</span><span class="stat__suf">/30</span><span class="stat__lbl">Bus lines within 700 m</span></div>
+          <div class="stat"><span class="stat__num" data-count="1">0</span><span class="stat__suf"></span><span class="stat__lbl">Community venue within 500 m</span></div>
+        </div>
+
+        <div class="wrap sk-grid">
+          <span class="px sketches__tag">OBSERVATIONAL SKETCHES · 13 OCTOBER 2026 <span class="sk-grid__hint">· CLICK TO OPEN THE SHEET</span></span>
+          <div class="sk-grid__inner" data-lightbox data-cursor="view">
+            <img src="assets/img/ds5-obs-1.jpg" data-full="assets/img/ds5-obs-1-hd.jpg" alt="Building O behind the trees" loading="lazy" data-reveal>
+            <img src="assets/img/ds5-obs-2.jpg" data-full="assets/img/ds5-obs-2-hd.jpg" alt="Façade in perspective" loading="lazy" data-reveal>
+            <img src="assets/img/ds5-obs-3.jpg" data-full="assets/img/ds5-obs-3-hd.jpg" alt="The common room" loading="lazy" data-reveal>
+            <img src="assets/img/ds5-obs-4.jpg" data-full="assets/img/ds5-obs-4-hd.jpg" alt="Site and routes" loading="lazy" data-reveal>
+            <img src="assets/img/ds5-obs-5.jpg" data-full="assets/img/ds5-obs-5-hd.jpg" alt="Concrete fence study" loading="lazy" data-reveal>
+            <img src="assets/img/ds5-obs-6.jpg" data-full="assets/img/ds5-obs-6-hd.jpg" alt="Fence and planting" loading="lazy" data-reveal>
+          </div>
+        </div>
+
+        <!-- development cycle (pinned): the ten geometry development models from Rhino -->
+        <section class="cycle cycle--dev" data-devcycle>
+          <div class="cycle__pin">
+            <div class="wrap cycle__head">
+              <div class="section-tag section-tag--dark"><span class="sq"></span>DEVELOPMENT CYCLE OF THE PROJECT</div>
+            </div>
+            <div class="wrap cycle__body">
+              <div class="lc-view" data-cursor="drag">
+                <img class="dc-poster" src="assets/img/ds5-step-1.webp" alt="" loading="lazy" decoding="async">
+                <canvas class="lc-canvas" aria-label="3D model of Building O growing through its development stages"></canvas>
+                <div class="lc-loading px">LOADING DEVELOPMENT MODELS<span>…</span></div>
+                <div class="lc-title">
+                  <span class="lc-title__num px">01</span>
+                  <span class="lc-title__name">Pre-existence</span>
+                </div>
+                <p class="dc-note"></p>
+              </div>
+              <div class="lc-bar" role="slider" tabindex="0" aria-label="Development timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Pre-existence">
+                <div class="lc-bar__rail">
+                  <div class="lc-bar__fill"></div>
+                  <div class="lc-bar__handle"><span class="lc-bar__read px">PRE-EXISTENCE</span></div>
+                </div>
+                <ol class="lc-bar__stops">
+                  <li><button type="button" data-stage="0"><span>1</span>Pre-existence</button></li>
+                  <li><button type="button" data-stage="1"><span>2</span>Barrier breaking</button></li>
+                  <li class="is-study"><button type="button" data-stage="2"><span>2.1</span>Pre-roof additions</button></li>
+                  <li class="is-study"><button type="button" data-stage="3"><span>2.2</span>Subdivision</button></li>
+                  <li class="is-study"><button type="button" data-stage="4"><span>2.3</span>Shape manipulation</button></li>
+                  <li class="is-study"><button type="button" data-stage="5"><span>2.4</span>Grasshopper roofs</button></li>
+                  <li><button type="button" data-stage="6"><span>3</span>Entrance directions</button></li>
+                  <li><button type="button" data-stage="7"><span>4</span>New pedestrian paths</button></li>
+                  <li><button type="button" data-stage="8"><span>5</span>Parasite logic</button></li>
+                  <li><button type="button" data-stage="9"><span>6</span>Sports field grid</button></li>
+                </ol>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- entrances: the animated campus axonometry, with people arriving at A, B and C -->
+        <div class="wrap entrances">
+          <div class="section-tag section-tag--dark"><span class="sq"></span>THREE ENTRANCES</div>
+          <figure class="lens axo" data-zoom="2.2">
+            <img src="assets/img/ds5-axo-loop.jpg" width="2560" height="1624" alt="Axonometry of Building O within the campus, with entrances A, B and C marked and people arriving along the paths" loading="lazy" decoding="async">
+            <video data-loop="assets/video/ds5-axo-loop.mp4" data-loop-small="assets/video/ds5-axo-loop-sm.mp4" muted loop playsinline preload="none" disablepictureinpicture aria-hidden="true"></video>
+            <button class="egg" type="button" data-egg="assets/audio/Halo%203%20Odst%20Virgil%20%27Ringtone%27.mp3" aria-label="Figure on the balcony above entrance C: play a sound"></button>
+            <button class="axo__open px" type="button" aria-label="Open the animation full screen">FULL SCREEN</button>
+          </figure>
+          <div class="sol-grid sol-grid--3">
+            <div class="sol" data-reveal><h4><span>A</span>Parking tower</h4><p>Receives people arriving from the direction of the new parking tower.</p></div>
+            <div class="sol" data-reveal><h4><span>B</span>City side</h4><p>Welcomes customers arriving from Wartha Vince street.</p></div>
+            <div class="sol" data-reveal><h4><span>C</span>Students</h4><p>Remains a dedicated student entrance, with stairs leading up to the student hub.</p></div>
+          </div>
+        </div>
+
+        <div class="wrap duo duo--renders">
+          <figure class="lens" data-zoom="2.2" data-parallax="-0.06"><div class="img-mask" data-clip><img src="assets/img/ds5-view-court.jpg" alt="Exterior render of the main entrance and veranda" loading="lazy" decoding="async"></div><figcaption>Pedestrian entrance and veranda</figcaption></figure>
+          <figure class="lens" data-zoom="2.2" data-parallax="0.1"><div class="img-mask" data-clip><img src="assets/img/ds5-view-sports.jpg" alt="Exterior render from the sports field" loading="lazy" decoding="async"></div><figcaption>Student entrance, from the sports field</figcaption></figure>
+        </div>
+
+        <!-- concept development -->
+        <div class="rail-wrap rail-wrap--dev">
+          <div class="wrap rail-head">
+            <span class="px">CONCEPT DEVELOPMENT SKETCHES <span class="rail-count">(15)</span></span>
+            <span class="rail-ctrl">
+              <span class="rail-hint px">DRAG · CLICK TO OPEN</span>
+              <button type="button" class="rail-btn" data-dir="-1" aria-label="Previous sketches">←</button>
+              <button type="button" class="rail-btn" data-dir="1" aria-label="Next sketches">→</button>
+            </span>
+          </div>
+          <div class="rail rail--dev" data-cursor="view" data-lightbox>
+            <figure class="rail__item"><img src="assets/img/ds5-dev-01.jpg" alt="Sketchbook sheet: Flow: guide funnel and approach" loading="lazy"><figcaption>Flow: guide funnel and approach</figcaption></figure>
+            <figure class="rail__item"><img src="assets/img/ds5-dev-02.jpg" alt="Sketchbook sheet: Movement through the ground floor" loading="lazy"><figcaption>Movement through the ground floor</figcaption></figure>
+            <figure class="rail__item"><img src="assets/img/ds5-dev-03.jpg" alt="Sketchbook sheet: Plan and façade references" loading="lazy"><figcaption>Plan and façade references</figcaption></figure>
+            <figure class="rail__item"><img src="assets/img/ds5-dev-04.jpg" alt="Sketchbook sheet: Post-industrial catwalk" loading="lazy"><figcaption>Post-industrial catwalk</figcaption></figure>
+            <figure class="rail__item"><img src="assets/img/ds5-dev-05.jpg" alt="Sketchbook sheet: Structural logic: canopy and rain chain" loading="lazy"><figcaption>Structural logic: canopy and rain chain</figcaption></figure>
+            <figure class="rail__item"><img src="assets/img/ds5-dev-06.jpg" alt="Sketchbook sheet: Column and joint study" loading="lazy"><figcaption>Column and joint study</figcaption></figure>
+            <figure class="rail__item"><img src="assets/img/ds5-dev-07.jpg" alt="Sketchbook sheet: Machine architecture" loading="lazy"><figcaption>Machine architecture</figcaption></figure>
+            <figure class="rail__item"><img src="assets/img/ds5-dev-08.jpg" alt="Sketchbook sheet: Machine details" loading="lazy"><figcaption>Machine details</figcaption></figure>
+            <figure class="rail__item"><img src="assets/img/ds5-dev-09.jpg" alt="Sketchbook sheet: Parasite logic and arrival routes" loading="lazy"><figcaption>Parasite logic and arrival routes</figcaption></figure>
+            <figure class="rail__item"><img src="assets/img/ds5-dev-12.jpg" alt="Sketchbook sheet: Defining the elements" loading="lazy"><figcaption>Defining the elements</figcaption></figure>
+            <figure class="rail__item"><img src="assets/img/ds5-dev-13.jpg" alt="Sketchbook sheet: Entrance, walls and stairs" loading="lazy"><figcaption>Entrance, walls and stairs</figcaption></figure>
+            <figure class="rail__item"><img src="assets/img/ds5-dev-14.jpg" alt="Sketchbook sheet: Axes of movement and scaffolding" loading="lazy"><figcaption>Axes of movement and scaffolding</figcaption></figure>
+            <figure class="rail__item"><img src="assets/img/ds5-dev-15.jpg" alt="Sketchbook sheet: Entrance room and sports field" loading="lazy"><figcaption>Entrance room and sports field</figcaption></figure>
+            <figure class="rail__item"><img src="assets/img/ds5-dev-16.jpg" alt="Sketchbook sheet: Layers of the parasite grid" loading="lazy"><figcaption>Layers of the parasite grid</figcaption></figure>
+            <figure class="rail__item"><img src="assets/img/ds5-dev-17.jpg" alt="Sketchbook sheet: Glazing and double-height spaces" loading="lazy"><figcaption>Glazing and double-height spaces</figcaption></figure>
+          </div>
+        </div>
+
+        <!-- building documents -->
+        <div class="wrap drawings">
+          <figure class="lens paper-frame" data-zoom="2.4"><img src="assets/img/ds5-siteplan.jpg" alt="Site plan with the commuter model" loading="lazy" decoding="async"><figcaption>Site plan with commuter model, scale 1:500</figcaption></figure>
+          <figure class="lens paper-frame" data-zoom="2.4"><img src="assets/img/ds5-roof.jpg" alt="Roof plan" loading="lazy" decoding="async"><figcaption>Roof plan, scale 1:150</figcaption></figure>
+          <figure class="lens paper-frame" data-zoom="2.4"><img src="assets/img/ds5-ground.jpg" alt="Ground floor plan" loading="lazy" decoding="async"><figcaption>Ground floor plan, scale 1:150</figcaption></figure>
+          <figure class="lens paper-frame" data-zoom="2.4"><img src="assets/img/ds5-first.jpg" alt="First floor plan" loading="lazy" decoding="async"><figcaption>First floor plan, scale 1:150</figcaption></figure>
+          <figure class="lens paper-frame" data-zoom="2.4"><img src="assets/img/ds5-section-a.jpg" alt="Section A-A’" loading="lazy" decoding="async"><figcaption>Section A–A’, scale 1:75</figcaption></figure>
+          <figure class="lens paper-frame" data-zoom="2.4"><img src="assets/img/ds5-section-b.jpg" alt="Section B-B’" loading="lazy" decoding="async"><figcaption>Section B–B’, scale 1:75</figcaption></figure>
+        </div>
+        <div class="rail-wrap">
+          <div class="wrap rail-head"><span class="px">ELEVATIONS</span><span class="rail-hint px">← DRAG →</span></div>
+          <div class="rail" data-cursor="drag">
+          <figure class="rail__item lens" data-zoom="2.4"><img src="assets/img/ds5-elev-ne.jpg" alt="North-east elevation" loading="lazy" decoding="async"><figcaption>North-east elevation, scale 1:75</figcaption></figure>
+          <figure class="rail__item lens" data-zoom="2.4"><img src="assets/img/ds5-elev-nw.jpg" alt="North-west elevation" loading="lazy" decoding="async"><figcaption>North-west elevation, scale 1:75</figcaption></figure>
+          <figure class="rail__item lens" data-zoom="2.4"><img src="assets/img/ds5-elev-se.jpg" alt="South-east elevation" loading="lazy" decoding="async"><figcaption>South-east elevation, scale 1:75</figcaption></figure>
+          <figure class="rail__item lens" data-zoom="2.4"><img src="assets/img/ds5-elev-sw.jpg" alt="South-west elevation" loading="lazy" decoding="async"><figcaption>South-west elevation, scale 1:75</figcaption></figure>
+          </div>
+        </div>
+
+        <!-- detail design -->
+        <div class="wrap program program--sheet">
+          <div class="program__list">
+            <div class="section-tag section-tag--dark"><span class="sq"></span>DETAIL · KITCHEN AND COMMONS</div>
+            <button class="prog is-active" data-img="assets/img/ds5-k-axo.jpg"><span class="prog__n">01</span><span class="prog__t">Exploded axonometry</span><span class="prog__d">The kitchen and commons lifted apart: green roof, new structure, shared floor.</span></button>
+            <button class="prog" data-img="assets/img/ds5-k-open.jpg"><span class="prog__n">02</span><span class="prog__t">Open kitchen</span><span class="prog__d">The island stands free, so cooking happens in the middle of the room.</span></button>
+            <button class="prog" data-img="assets/img/ds5-k-closed.jpg"><span class="prog__n">03</span><span class="prog__t">Closed kitchen</span><span class="prog__d">The counter joins the wall units and turns into one long bar.</span></button>
+            <button class="prog" data-img="assets/img/ds5-k-plan.jpg"><span class="prog__n">04</span><span class="prog__t">Commons plan</span><span class="prog__d">Shared tables, island and kitchen wall on the first floor, scale 1:50.</span></button>
+            <button class="prog" data-img="assets/img/ds5-k-front.jpg"><span class="prog__n">05</span><span class="prog__t">Kitchen elevation</span><span class="prog__d">The orange hood marks the kitchen as a place of interest, scale 1:25.</span></button>
+            <button class="prog" data-img="assets/img/ds5-k-back.jpg"><span class="prog__n">06</span><span class="prog__t">Kitchen section</span><span class="prog__d">Storage and worktops behind the island, scale 1:25.</span></button>
+          </div>
+          <div class="program__frame lens" data-zoom="2.2"><div class="program__view"><img src="assets/img/ds5-k-axo.jpg" alt="Exploded axonometry of the kitchen and commons" loading="lazy" decoding="async"></div></div>
+        </div>
+
+        <div class="wrap swatches">
+          <div class="section-tag section-tag--dark"><span class="sq"></span>COLOUR CODE</div>
+          <div class="swatches__grid">
+            <div class="swatch" data-reveal><i style="background:#F05123"></i><span class="px">#F05123</span><h4>Burning orange</h4><p>Connection points, kitchen furniture</p></div>
+            <div class="swatch" data-reveal><i style="background:#E3BA9D"></i><span class="px">#E3BA9D</span><h4>Peach</h4><p>Tarps, quiet furniture</p></div>
+            <div class="swatch" data-reveal><i style="background:#C480B1"></i><span class="px">#C480B1</span><h4>Orchid</h4><p>Doorknobs, hand-scale details</p></div>
+            <div class="swatch" data-reveal><i style="background:#B6D7C2"></i><span class="px">#B6D7C2</span><h4>Shadow green</h4><p>Shared spaces, traversal routes</p></div>
+            <div class="swatch" data-reveal><i style="background:#877F84"></i><span class="px">#877F84</span><h4>Mauve grey</h4><p>Exposed concrete</p></div>
+            <div class="swatch" data-reveal><i style="background:#000000"></i><span class="px">#000000</span><h4>Calibration black</h4><p>Line work</p></div>
+          </div>
+        </div>
+
+        <div class="wrap mosaic mosaic--pairs">
+          <figure class="lens" data-zoom="2.2"><div class="img-mask" data-clip><img src="assets/img/ds5-view-threshold.jpg" alt="Render looking into the commons through the orange frame" loading="lazy" decoding="async"></div><figcaption>Threshold to the commons</figcaption></figure>
+          <figure class="lens" data-zoom="2.2"><div class="img-mask" data-clip><img src="assets/img/ds5-view-catwalk.jpg" alt="Render inside the tarp-covered balcony" loading="lazy" decoding="async"></div><figcaption>Balcony inside the parasite</figcaption></figure>
+          <figure class="lens" data-zoom="2.2"><div class="img-mask" data-clip><img src="assets/img/ds5-view-commons.jpg" alt="Interior render of the commons with shared table" loading="lazy" decoding="async"></div><figcaption>Commons</figcaption></figure>
+          <figure class="lens" data-zoom="2.2"><div class="img-mask" data-clip><img src="assets/img/ds5-view-kitchen.jpg" alt="Interior render of the kitchen in the evening" loading="lazy" decoding="async"></div><figcaption>Open kitchen, evening</figcaption></figure>
+        </div>
+      </div>
+    </article>
+
+    <!-- ============ 04 DESIGN STUDIO IV ============ -->
+    <article class="project" id="studio4" data-chapter="04" data-name="DESIGN STUDIO IV" data-coords="41.6488° N 0.8891° W">
       <header class="p-open">
         <div class="p-open__media"><img src="assets/img/ds4-hero.jpg" alt="Render of the canoeing club on the Ebro" loading="lazy" decoding="async"></div>
         <div class="p-open__shade"></div>
         <div class="p-open__head">
-          <span class="p-num px">03 / 07</span>
+          <span class="p-num px">04 / 07</span>
           <h2 class="p-title" data-split="chars">Design<br>Studio IV</h2>
           <p class="p-kicker">Canoeing club on the Ebro · Hispalyt Ceramic Forum 24/25</p>
         </div>
@@ -468,13 +686,13 @@
       </div>
     </article>
 
-    <!-- ============ 04 HELSINKI ============ -->
-    <article class="project" id="helsinki" data-chapter="04" data-name="HELSINKI ADM" data-coords="60.1675° N 24.9566° E">
+    <!-- ============ 05 HELSINKI ============ -->
+    <article class="project" id="helsinki" data-chapter="05" data-name="HELSINKI ADM" data-coords="60.1675° N 24.9566° E">
       <header class="p-open">
         <div class="p-open__media"><img src="assets/img/hel-aerial.jpg" alt="Bird's-eye render of CAN's competition entry" loading="lazy" decoding="async"></div>
         <div class="p-open__shade"></div>
         <div class="p-open__head">
-          <span class="p-num px">04 / 07</span>
+          <span class="p-num px">05 / 07</span>
           <h2 class="p-title" data-split="chars">Helsinki<br>ADM</h2>
           <p class="p-kicker">Architecture &amp; Design Museum competition · CAN Architects</p>
         </div>
@@ -503,125 +721,138 @@
       </div>
     </article>
 
-    <!-- ============ 05 ROVIRAS CASTELAO ============ -->
-    <article class="project project--warm" id="roviras" data-chapter="05" data-name="ROVIRAS CASTELAO" data-coords="41.3874° N 2.1686° E">
+    <!-- ============ 06 TORXA ============ -->
+    <article class="project" id="torxa" data-chapter="06" data-name="TORXA" data-coords="47.4979° N 19.0402° E">
       <header class="p-open">
-        <div class="p-open__media"><img src="assets/img/rc-planas-board-1.jpg" alt="Las Planas family home presentation board" loading="lazy" decoding="async"></div>
-        <div class="p-open__shade"></div>
-        <div class="p-open__head">
-          <span class="p-num px">05 / 07</span>
-          <h2 class="p-title" data-split="chars">Roviras<br>Castelao</h2>
-          <p class="p-kicker">Architecture internship · Barcelona</p>
-        </div>
-        <dl class="p-meta">
-          <div><dt>Category</dt><dd>Architecture, Graphic design, Photography</dd></div>
-          <div><dt>Tools</dt><dd>Rhino 3D, Twinmotion, InDesign, Photoshop, Illustrator</dd></div>
-          <div><dt>Year</dt><dd>2023–2025</dd></div>
-          <div><dt>Studio</dt><dd>Jordi Roviras &amp; Cristina Castelao</dd></div>
-        </dl>
-      </header>
-      <div class="p-body">
-        <div class="wrap p-intro">
-          <p class="p-lead" data-split="lines">From my second academic year I worked closely with Jordi Roviras and Cristina Castelao on visualisation, 3D-printed models, technical documentation and post-production.</p>
-          <div class="p-cols">
-            <p data-reveal><strong>El Bruc:</strong> informational graphics, post-production and an educational synthesis of design and construction. <strong>Virolai Batxillerat:</strong> renders and visual material. <strong>Las Planas:</strong> a 3D-printed model, sun-exposure and energy-gain calculations, post-production.</p>
-            <p data-reveal>With BeaMalevich I built the <strong>Farnsworth model</strong> and its assembly manual. Their practice shaped my understanding of architecture: precision, clarity, and visual communication woven into the design process.</p>
-          </div>
-        </div>
-
-        <div class="wrap posters">
-          <figure class="poster tilt" data-cursor="view"><img src="assets/img/rc-elbruc.jpg" alt="Advertisement poster created after the El Bruc project" loading="lazy" decoding="async"><figcaption>Advertisement poster, “El Bruc”</figcaption></figure>
-          <div class="posters__text">
-            <div class="section-tag section-tag--dark"><span class="sq"></span>LAS PLANAS FAMILY HOME</div>
-            <p data-reveal>My first task was a 3D model of the site and the building to analyse their relationship. Later I created interior and exterior concept visualisations to support client communication.</p>
-            <div class="section-tag section-tag--dark"><span class="sq"></span>POST PRODUCTION</div>
-            <p data-reveal>After the project I designed a promotional poster for the studio, built from the architectural renders and set in the signature colour palette of Roviras Castelao Arquitectura.</p>
-          </div>
-          <figure class="poster poster--tall tilt" data-cursor="view"><img src="assets/img/rc-planas-poster.jpg" alt="Las Planas promotional poster" loading="lazy" decoding="async"><figcaption>Promotional poster, Las Planas, 2024</figcaption></figure>
-        </div>
-        <div class="wrap boards">
-          <figure class="lens" data-zoom="2.4"><div class="img-mask" data-clip><img src="assets/img/rc-planas-board-2.jpg" alt="Las Planas interior presentation board" loading="lazy" decoding="async"></div><figcaption>Las Planas shared spaces board</figcaption></figure>
-        </div>
-      </div>
-    </article>
-
-    <!-- ============ 06 DESIGN STUDIO III ============ -->
-    <article class="project" id="studio3" data-chapter="06" data-name="DESIGN STUDIO III" data-coords="41.4378° N 2.1707° E">
-      <header class="p-open">
-        <div class="p-open__media"><img src="assets/img/ds3-hero.jpg" alt="Design Studio III concept aerial render" loading="lazy" decoding="async"></div>
+        <div class="p-open__media"><canvas class="tx-live" aria-hidden="true"></canvas><img class="tx-still" src="assets/img/tx-title.jpg" srcset="assets/img/tx-title-960.jpg 960w, assets/img/tx-title.jpg 1754w" sizes="100vw" alt="TORXA title card: a false-colour close-up of the sleeve in lime, green and violet, with the title in white pixel letters" loading="lazy" decoding="async"></div>
         <div class="p-open__shade"></div>
         <div class="p-open__head">
           <span class="p-num px">06 / 07</span>
-          <h2 class="p-title" data-split="chars">Design<br>Studio III</h2>
-          <p class="p-kicker">Mixed-use public facility · Nou Barris, Barcelona</p>
+          <h2 class="p-title" data-split="chars">TORXA</h2>
+          <p class="p-kicker">Lava lamp sleeve · Kísérleti Műhely, MOME</p>
         </div>
         <dl class="p-meta">
-          <div><dt>Category</dt><dd>Architecture, Graphic design, Photography</dd></div>
-          <div><dt>Tools</dt><dd>Rhino 3D, Photoshop, Lightroom, Twinmotion</dd></div>
-          <div><dt>Year</dt><dd>2024</dd></div>
-          <div><dt>Location</dt><dd>Carrer de Marie Curie, Barcelona</dd></div>
+          <div><dt>Category</dt><dd>Object design, computational sculpture</dd></div>
+          <div><dt>Tools</dt><dd>Houdini, Rhino 3D, 3D printing</dd></div>
+          <div><dt>Year</dt><dd>2026</dd></div>
+          <div><dt>Size</dt><dd>185 × 171 × 649 mm</dd></div>
         </dl>
       </header>
       <div class="p-body">
         <div class="wrap p-intro">
-          <p class="p-lead" data-split="lines">A public facility beside an urban revitalisation project centred on an abandoned church, with a parametric landscape that responds to a difficult topography.</p>
+          <p class="p-lead" data-split="lines">TORXA began with watching my lava lamp. The slow, buoyant movement of the melting wax was taunting me to lift it from its shell.</p>
           <div class="p-cols">
-            <p data-reveal>Due to the complex topographical and landscaping challenges of the site, I focused my research on parametric methodologies to develop responsive, adaptable landscape solutions that integrate with the surrounding context.</p>
-            <p data-reveal>For the presentation I photographed the physical models and the site, and produced a video explaining the concept and process, showing how parametric thinking and visual storytelling can work together.</p>
+            <p data-reveal>The brief asked for the <strong>unification of a natural and an artificial element</strong>, forming a singular object through a composite system. Here the natural element is the flow of the wax, and the artificial one is the sleeve that stands around the lamp.</p>
+            <p data-reveal>I first tried to capture the movement by scanning it, and failed. So I <strong>simulated it digitally</strong> and used its traces as the raw material for a sculptural sleeve: a form that looks as if it was frozen mid-flow.</p>
           </div>
         </div>
 
-        <div class="marquee marquee--photos" data-marquee data-speed="0.6" data-lightbox data-cursor="view">
-          <div class="marquee__track">
-            <figure><img src="assets/img/ds3-site-3.jpg" alt="" loading="lazy"><figcaption>Parc central de Nou Barris</figcaption></figure>
-            <figure><img src="assets/img/ds3-site-4.jpg" alt="" loading="lazy"><figcaption>Surrounding streets</figcaption></figure>
-            <figure><img src="assets/img/ds3-site-1.jpg" alt="" loading="lazy"><figcaption>Escola Àgora</figcaption></figure>
-            <figure><img src="assets/img/ds3-site-2.jpg" alt="" loading="lazy"><figcaption>Iglésia San Rafael</figcaption></figure>
-            <figure><img src="assets/img/ds3-site-5.jpg" alt="" loading="lazy"><figcaption>Local residential block</figcaption></figure>
-            <figure><img src="assets/img/ds3-site-6.jpg" alt="" loading="lazy"><figcaption>Retaining solutions</figcaption></figure>
-            <figure><img src="assets/img/ds3-site-7.jpg" alt="" loading="lazy"><figcaption>Escola Àgora</figcaption></figure>
+        <!-- from wax to form; js/torxa.js brings the live pieces in, the drawings stay where there is no WebGL -->
+        <div class="wrap tx-wax">
+          <div class="tx-wax__text">
+            <div class="section-tag section-tag--dark"><span class="sq"></span>FROM WAX TO FORM</div>
+            <p data-reveal>In Houdini the sleeve is a field, not a surface. It grows out of a particle simulation into a volume that can be pushed by external forces, carved and smoothed.</p>
+            <p data-reveal>Relief, swirls, drips and openings are all written into this field as layered operations, before it is closed into a solid.</p>
+          </div>
+          <figure><img src="assets/img/tx-wax-1.webp" alt="False-colour image of wax rising inside the lamp" loading="lazy" decoding="async"><figcaption>Rising wax</figcaption></figure>
+          <figure><img src="assets/img/tx-wax-2.webp" alt="False-colour image of the wax at night, a thin column feeding a bloom" loading="lazy" decoding="async"><figcaption>Wax at night</figcaption></figure>
+        </div>
+        <div class="wrap tx-sim tx-live">
+          <div class="tx-sim__stage"><canvas data-cursor="drag" tabindex="0" role="img" aria-label="Three 3D views of the wax simulation: the moving wax, its trace around the glass, and the finished form. Drag or use the arrow keys to turn them."></canvas></div>
+          <p class="tx-sim__status tx-note"></p>
+        </div>
+        <div class="wrap solutions">
+          <div class="sol-grid sol-grid--3 tx-steps">
+            <div class="sol" data-reveal><img src="assets/img/tx-step-1.jpg" alt="Diagram: wax blobs rising and sinking" loading="lazy" decoding="async"><h4><span>01</span>Movement</h4><p>Wax travels from the pool up to the cap and back.</p></div>
+            <div class="sol" data-reveal><img src="assets/img/tx-step-2.jpg" alt="Diagram: the path of the wax drawn as a perforated column" loading="lazy" decoding="async"><h4><span>02</span>Trace</h4><p>The simulated paths are recorded around the glass.</p></div>
+            <div class="sol" data-reveal><img src="assets/img/tx-step-3.jpg" alt="Diagram: the trace thickened into the sleeve" loading="lazy" decoding="async"><h4><span>03</span>Form</h4><p>The trace thickens into the body of the sleeve.</p></div>
           </div>
         </div>
 
-        <div class="wrap field">
-          <div class="field__text">
-            <div class="section-tag section-tag--dark"><span class="sq"></span>MAGNETIC VECTORFIELD</div>
-            <h3 class="h3" data-split="words">Landscape,<br>by field lines.</h3>
-            <p data-reveal>A parametric landscaping solution for the site’s complex topography, developed step by step from the bare terrain to the final terraced landscape. Scroll to run the four steps.</p>
-            <div class="field__steps px"><span class="is-active">01 BASE</span><span>02 GRID</span><span>03 FIELD</span><span>04 TERRACES</span></div>
+        <!-- variations -->
+        <div class="wrap tx-var">
+          <div class="tx-var__text">
+            <div class="section-tag section-tag--dark"><span class="sq"></span>VARIATION AS METHOD</div>
+            <p data-reveal>Before settling on the final design I modified one base sculpt in different ways: torsion logics such as helix twisting, deconstructive logics such as voronoi or ellipsoid gaps, and skeletal logics such as lattice cages and contour geometries.</p>
           </div>
-          <div class="field__stage" data-field data-cursor="scrub">
-            <img src="assets/img/ds3-field-1.png" class="is-active" alt="Base terrain" loading="lazy">
-            <img src="assets/img/ds3-field-2.png" alt="Grid subdivision" loading="lazy">
-            <img src="assets/img/ds3-field-3.png" alt="Vector field lines" loading="lazy">
-            <img src="assets/img/ds3-field-4.png" alt="Resulting terraces" loading="lazy">
-            <div class="field__bar"><span></span></div>
+          <div class="tx-var__row">
+            <figure data-reveal><img src="assets/img/tx-base.webp" alt="The base sculpt, an untreated porous column" loading="lazy" decoding="async"><figcaption><span class="px">00</span>Base sculpt</figcaption></figure>
+            <figure data-reveal><img src="assets/img/tx-fam-0.webp" alt="Sleeve variation: porous sculpt" loading="lazy" decoding="async"><figcaption><span class="px">01</span>Porous sculpt</figcaption></figure>
+            <figure data-reveal><img src="assets/img/tx-fam-1.webp" alt="Sleeve variation: contour louvres" loading="lazy" decoding="async"><figcaption><span class="px">02</span>Contour louvres</figcaption></figure>
+            <figure data-reveal><img src="assets/img/tx-fam-2.webp" alt="Sleeve variation: lattice cage" loading="lazy" decoding="async"><figcaption><span class="px">03</span>Lattice cage</figcaption></figure>
+            <figure data-reveal><img src="assets/img/tx-fam-3.webp" alt="Sleeve variation: voronoi perforation" loading="lazy" decoding="async"><figcaption><span class="px">04</span>Voronoi perforation</figcaption></figure>
+            <figure data-reveal><img src="assets/img/tx-fam-4.webp" alt="Sleeve variation: swirls + gaps" loading="lazy" decoding="async"><figcaption><span class="px">05</span>Swirls + gaps</figcaption></figure>
+            <figure data-reveal><img src="assets/img/tx-fam-5.webp" alt="Sleeve variation: helix twist" loading="lazy" decoding="async"><figcaption><span class="px">06</span>Helix twist</figcaption></figure>
+            <figure data-reveal><img src="assets/img/tx-fam-6.webp" alt="Sleeve variation: plume coat" loading="lazy" decoding="async"><figcaption><span class="px">07</span>Plume coat</figcaption></figure>
           </div>
-        </div>
-
-        <div class="wrap drawings drawings--ds3">
-          <figure class="lens paper-frame" data-zoom="2.2"><img src="assets/img/ds3-plan.jpg" alt="Library first floor plan" loading="lazy" decoding="async"><figcaption>Library 1st floor plan, scale 1:500</figcaption></figure>
-          <figure class="lens paper-frame" data-zoom="2.4"><img src="assets/img/ds3-sections.jpg" alt="Sections A-A' and B-B'" loading="lazy" decoding="async"><figcaption>Sections A–A’ &amp; B–B’, scale 1:600</figcaption></figure>
-        </div>
-
-        <div class="wrap sk-grid">
-          <span class="px sketches__tag">CONCEPT DEVELOPMENT DRAWINGS <span class="sk-grid__hint">· CLICK TO OPEN</span></span>
-          <div class="sk-grid__inner" data-lightbox data-cursor="view">
-            <img src="assets/img/ds3-sk-1.jpg" data-full="assets/img/ds3-sk-1-hd.jpg" alt="Concept sketch" loading="lazy" data-reveal>
-            <img src="assets/img/ds3-sk-2.jpg" data-full="assets/img/ds3-sk-2-hd.jpg" alt="Concept sketch" loading="lazy" data-reveal>
-            <img src="assets/img/ds3-sk-3.jpg" data-full="assets/img/ds3-sk-3-hd.jpg" alt="Façade sketch" loading="lazy" data-reveal>
-            <img src="assets/img/ds3-sk-4.jpg" data-full="assets/img/ds3-sk-4-hd.jpg" alt="Amphitheatre sketch" loading="lazy" data-reveal>
-            <img src="assets/img/ds3-sk-5.jpg" data-full="assets/img/ds3-sk-5-hd.jpg" alt="Gallery sketch" loading="lazy" data-reveal>
-            <img src="assets/img/ds3-sk-6.jpg" data-full="assets/img/ds3-sk-6-hd.jpg" alt="Landscape sketch" loading="lazy" data-reveal>
+          <div class="tx-cat tx-live">
+            <div class="tx-cat__chips" role="group" aria-label="Filter the prototypes by family"></div>
+            <div class="tx-cat__grid"></div>
+            <p class="tx-note">31 prototypes. Drag to turn one, click to inspect it.</p>
           </div>
         </div>
 
-        <div class="wrap mosaic mosaic--ds3">
-          <figure class="mosaic__wide lens" data-zoom="2.2"><div class="img-mask" data-clip><img src="assets/img/ds3-landscape.jpg" alt="Redesigned landscape, north-west facade" loading="lazy" data-parallax-img></div><figcaption>Redesigned landscape (north-west façade)</figcaption></figure>
-          <figure class="mosaic__tall lens" data-zoom="2.2"><div class="img-mask" data-clip><img src="assets/img/ds3-cantilever.jpg" alt="Cantilever volume" loading="lazy"></div><figcaption>Cantilever volume (south-east façade)</figcaption></figure>
-          <figure class="lens" data-zoom="2.2"><div class="img-mask" data-clip><img src="assets/img/ds3-gallery.jpg" alt="Common space with gallery" loading="lazy"></div><figcaption>Common space with gallery</figcaption></figure>
-          <figure class="lens" data-zoom="2.2"><div class="img-mask" data-clip><img src="assets/img/ds3-library.jpg" alt="Communal library" loading="lazy"></div><figcaption>Communal library</figcaption></figure>
-          <figure class="lens" data-zoom="2.2"><div class="img-mask" data-clip><img src="assets/img/ds3-residential.jpg" alt="Residential extension" loading="lazy"></div><figcaption>Residential extension</figcaption></figure>
+        <!-- the final sleeve: melts, then sets as the page scrolls -->
+        <div class="tx-freeze">
+          <div class="tx-freeze__pin">
+            <canvas class="tx-live" data-cursor="drag" tabindex="0" role="img" aria-label="3D model of the final sleeve, setting from molten to solid as the page scrolls. Drag or use the arrow keys to turn it."></canvas>
+            <img class="tx-still" src="assets/img/tx-render.jpg" alt="False-colour render of the final sleeve" loading="lazy" decoding="async">
+            <div class="tx-freeze__text">
+              <div class="section-tag section-tag--dark"><span class="sq"></span>THE FINAL SLEEVE</div>
+              <p>The variation I chose to make combines three of these moves: a helix torsion, a perforation system based on the flow pattern of the geometry, and a change to the length of the tendrils.</p>
+              <div class="tx-live">
+                <ol class="tx-freeze__states"><li>molten</li><li>setting</li><li>solid</li></ol>
+                <p class="tx-freeze__meter px"><span class="tx-freeze__value">100</span>% fluid</p>
+                <div class="tx-freeze__bar" aria-hidden="true"></div>
+                <p class="tx-load tx-note">Loading the model…</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- make your own -->
+        <div class="wrap tx-make tx-live">
+          <div class="tx-var__text">
+            <div class="section-tag section-tag--dark"><span class="sq"></span>MAKE YOUR OWN SLEEVE</div>
+            <p data-reveal>This is the modifier stack I used in Houdini, rebuilt for the browser. Switch the stages on and off, move the sliders or roll the dice, and the sleeve is worked out again on the spot.</p>
+          </div>
+          <div class="tx-maker">
+            <div class="tx-maker__view">
+              <canvas data-cursor="drag" role="img" aria-label="3D preview of your sleeve"></canvas>
+              <span class="tx-load tx-note">Loading the base mesh…</span>
+              <div class="tx-maker__stat tx-note"></div>
+              <div class="tx-maker__zoom"><button type="button" class="tx-btn" data-act="in" aria-label="Zoom in">+</button><button type="button" class="tx-btn" data-act="out" aria-label="Zoom out">−</button></div>
+              <div class="tx-maker__bar">
+                <button type="button" class="tx-btn" data-pre="final" aria-pressed="true">final sleeve</button>
+                <button type="button" class="tx-btn" data-pre="bare" aria-pressed="false">bare sculpt</button>
+                <button type="button" class="tx-btn" data-act="dice">roll the dice</button>
+                <button type="button" class="tx-btn" data-act="copy">copy Houdini parms</button>
+                <button type="button" class="tx-btn" data-act="stl">export STL</button>
+              </div>
+            </div>
+            <div class="tx-maker__panel" data-lenis-prevent></div>
+          </div>
+          <p class="tx-note">The STL is in millimetres, Z up. Cut edges stay open, so the mesh needs closing or thickening before it is printed.</p>
+        </div>
+
+        <!-- the finished object -->
+        <div class="wrap posters tx-final">
+          <figure class="poster tilt" data-cursor="view"><img src="assets/img/tx-final.jpg" alt="The finished sleeve, matte black, on the lamp at home, glowing through its openings" loading="lazy" decoding="async"><figcaption>The finished sleeve on the lamp</figcaption></figure>
+          <div class="posters__text">
+            <div class="section-tag section-tag--dark"><span class="sq"></span>THE FINISHED OBJECT</div>
+            <p data-reveal>The sleeve on the lamp, lit, and photographed frame by frame through one full turn.</p>
+            <a class="badge tx-link" href="https://claude.ai/artifact/9YM4nGtdwtPHpfBEfceJHM" target="_blank" rel="noopener"><span class="badge__dot"></span>TORXA PROJECT PAGE ↗</a>
+          </div>
+          <figure class="tx-spin">
+            <div class="tx-spin__stage" tabindex="0" role="img" aria-label="Stop-motion of the finished sleeve turning. Drag sideways or use the arrow keys to turn it." data-cursor="drag"><img src="assets/torxa/spin/f00.jpg" alt="" width="720" height="900" loading="lazy" decoding="async"></div>
+            <figcaption><button type="button" class="tx-btn">play</button><span class="tx-spin__count px">01 / 29</span></figcaption>
+          </figure>
+        </div>
+
+        <div class="wrap mosaic tx-photos">
+          <figure class="lens" data-zoom="2.2"><div class="img-mask" data-clip><img src="assets/img/tx-proto-1.jpg" alt="Printed prototype with four upright arms, lit from inside" loading="lazy" decoding="async"></div><figcaption>Prototype, upright arms</figcaption></figure>
+          <figure class="lens" data-zoom="2.2"><div class="img-mask" data-clip><img src="assets/img/tx-proto-2.jpg" alt="Printed prototype with crossing, twisted arms, lit from inside" loading="lazy" decoding="async"></div><figcaption>Prototype, crossing arms</figcaption></figure>
+          <figure class="lens" data-zoom="2.2"><div class="img-mask" data-clip><img src="assets/img/tx-proto-3.jpg" alt="The crossing-arm prototype in violet and green light" loading="lazy" decoding="async"></div><figcaption>Crossing arms, violet light</figcaption></figure>
         </div>
       </div>
     </article>
@@ -652,10 +883,10 @@
           <p class="manifesto__txt" data-scrub-text>Here, humanity is obsolete. The machine has replaced the organism. The structure has replaced the soul. The G.R.I.D. is not alive. It simply persists.</p>
         </div>
 
-        <div class="wrap triptych">
-          <article data-reveal><div class="trip__img"><img src="assets/img/grid-sk-concept.jpg" alt="First concept drawing" loading="lazy"></div><h4><span>01</span>Concept</h4><p>My first drawing examined scale contrasts so extreme they blurred the boundary between structure, object and landscape.</p></article>
-          <article data-reveal><div class="trip__img"><img src="assets/img/grid-sk-tower.jpg" alt="Tower sketch" loading="lazy"></div><h4><span>02</span>Focal points</h4><p>Inspired by the Halo series, “towers” became the sole connection between the floating landscape of machinery and the Earth.</p></article>
-          <article data-reveal><div class="trip__img"><img src="assets/img/grid-sk-components.jpg" alt="Components sketch" loading="lazy"></div><h4><span>03</span>Components</h4><p>Five modules, organised in an organised chaos through the Grasshopper plugin Wasp.</p></article>
+        <div class="wrap triptych" data-lightbox>
+          <article data-reveal><div class="trip__img" data-cursor="view"><img src="assets/img/grid-sk-concept.jpg" alt="First concept drawing" loading="lazy"></div><h4><span>01</span>Concept</h4><p>My first drawing examined scale contrasts so extreme they blurred the boundary between structure, object and landscape.</p></article>
+          <article data-reveal><div class="trip__img" data-cursor="view"><img src="assets/img/grid-sk-tower.jpg" alt="Tower sketch" loading="lazy"></div><h4><span>02</span>Focal points</h4><p>Inspired by the Halo series, “towers” became the sole connection between the floating landscape of machinery and the Earth.</p></article>
+          <article data-reveal><div class="trip__img" data-cursor="view"><img src="assets/img/grid-sk-components.jpg" alt="Components sketch" loading="lazy"></div><h4><span>03</span>Components</h4><p>Five modules, organised in an organised chaos through the Grasshopper plugin Wasp.</p></article>
         </div>
 
         <div class="wrap units">

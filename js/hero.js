@@ -1,15 +1,18 @@
 // Hero: the actual "Form design cube" (8 interlocking modules exported from the Rhino file)
-// rendered like the printed portfolio cover — halftone concrete, decals, red plinth, carbon weave.
+// rendered like the printed portfolio cover — halftone concrete, stickers, red plinth, carbon weave.
 // Modules assemble in their designed sequence and disassemble along the designed exploded stack.
 import * as THREE from 'three';
+import { STICKERS } from './stickers.js';
 
 const BG = new THREE.Color('#0e0e0e');
+const STICKER_MARK = 0.75;   // alpha of sticker pixels in the render target
 const TARGET = 3.9;          // world size of the assembled cube
 const STACK_GAIN = 1.25;     // exaggeration of the designed vertical explode offsets
 const SPREAD = 0.55;         // extra radial push so every module reads from the iso view
 // menu layout, as shares of the view height: the band the pieces spread over, and the column offset
 const MENU_BAND = [0.2, 0.16];   // clear of the top / bottom edge
 const MENU_COL = 0.12;
+const MENU_TURN = 0.4;   // how far a piece's number looks past the viewer, in radians, so the piece keeps its depth
 
 /* ---------------- procedural textures ---------------- */
 function canvasTex(w, h, draw, srgb = true) {
@@ -54,62 +57,6 @@ function concreteTexture() {
   });
 }
 
-// cover-style stickers and stencils
-const DECALS = {
-  barcode: (g, w, h) => {
-    g.fillStyle = '#f3f1ea'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#111'; g.lineWidth = 6; g.strokeRect(10, 10, w - 20, h - 20);
-    let x = 34;
-    while (x < w * 0.62) { const bw = 2 + Math.random() * 7; g.fillStyle = '#111'; g.fillRect(x, 40, bw, h - 110); x += bw + 2 + Math.random() * 6; }
-    g.fillStyle = '#111';
-    g.font = 'bold 26px monospace';
-    g.fillText('41.4377 N', 34, h - 36);
-    for (let i = 0; i < 7; i++) g.fillRect(w * 0.68, 46 + i * 26, w * 0.24 * (0.4 + Math.random() * 0.6), 9);
-    g.fillStyle = '#d3161c'; g.fillRect(w * 0.68, h - 70, w * 0.24, 22);
-  },
-  tag: (g, w, h) => {
-    g.fillStyle = '#e9c22b'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#3a3000'; g.lineWidth = 4; g.strokeRect(14, 14, w - 28, h - 28);
-    g.beginPath(); g.arc(w / 2, h * 0.62, w * 0.18, 0, Math.PI * 2); g.stroke();
-    g.beginPath(); g.moveTo(w / 2, h * 0.38); g.lineTo(w / 2, h * 0.86); g.moveTo(w * 0.26, h * 0.62); g.lineTo(w * 0.74, h * 0.62); g.stroke();
-    g.fillStyle = '#3a3000'; g.beginPath(); g.arc(w / 2, h * 0.16, 12, 0, Math.PI * 2); g.fill();
-    g.font = 'bold 22px monospace'; g.fillText('MOD-08', 26, h * 0.3);
-  },
-  hatch: (g, w, h) => {
-    g.fillStyle = '#f3f1ea'; g.fillRect(0, 0, w, h);
-    g.save(); g.beginPath(); g.rect(16, 16, w - 32, h - 32); g.clip();
-    g.strokeStyle = '#d3161c'; g.lineWidth = 14;
-    for (let i = -h; i < w + h; i += 30) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + h, h); g.stroke(); }
-    g.restore();
-  },
-  label: (g, w, h) => {
-    g.fillStyle = '#2b2a2c'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#e8e4dc'; g.font = 'bold 54px monospace'; g.fillText('INTAKE', 26, h * 0.62);
-    g.fillStyle = '#d3161c'; g.fillRect(w - 70, 18, 46, h - 36);
-  },
-  warn: (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    g.fillStyle = '#d3161c'; g.beginPath(); g.arc(w / 2, h / 2, w * 0.46, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#f3f1ea'; g.lineWidth = 10; g.beginPath(); g.arc(w / 2, h / 2, w * 0.3, 0, Math.PI * 2); g.stroke();
-    g.beginPath(); g.moveTo(w * 0.3, h * 0.3); g.lineTo(w * 0.7, h * 0.7); g.stroke();
-  },
-  capsule: (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    g.strokeStyle = '#d3161c'; g.lineWidth = 14;
-    const r = h * 0.36;
-    g.beginPath(); g.moveTo(r + 14, h / 2 - r); g.lineTo(w - r - 14, h / 2 - r); g.arc(w - r - 14, h / 2, r, -Math.PI / 2, Math.PI / 2); g.lineTo(r + 14, h / 2 + r); g.arc(r + 14, h / 2, r, Math.PI / 2, -Math.PI / 2); g.stroke();
-    g.fillStyle = '#d3161c'; g.fillRect(w * 0.3, h / 2 - 6, w * 0.4, 12);
-  },
-  vtext: (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    g.strokeStyle = '#f3f1ea'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
-    g.save(); g.translate(w / 2, h / 2); g.rotate(-Math.PI / 2);
-    g.fillStyle = '#f3f1ea'; g.font = 'bold 64px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('HD21', 0, 4); g.restore();
-  },
-};
-const DECAL_ASPECT = { barcode: 1.5, tag: 0.62, hatch: 1, label: 2.6, warn: 1, capsule: 3.2, vtext: 0.42 };
-
 /* ---------------- geometry helpers ---------------- */
 // box-projected UVs (faces are unwelded so each vertex carries its face normal)
 function boxUV(pos, nor, scale) {
@@ -123,53 +70,6 @@ function boxUV(pos, nor, scale) {
     uv[j] = u * scale; uv[j + 1] = v * scale;
   }
   return uv;
-}
-
-// Find the largest outward-facing plane of a module on each outward axis and a corner of it
-// that is solid (the coves cut a quarter circle out of one corner of every outer face).
-function decalSpots(pos, nor, idx, outSign) {
-  const spots = [];
-  for (let ax = 0; ax < 3; ax++) {
-    const sgn = outSign[ax];
-    const u = (ax + 1) % 3, v = (ax + 2) % 3;
-    const planes = new Map();
-    for (let t = 0; t < idx.length; t += 3) {
-      const a = idx[t], b = idx[t + 1], c = idx[t + 2];
-      if (nor[a * 3 + ax] * sgn < 0.98) continue;
-      const key = Math.round(pos[a * 3 + ax] * 500);
-      let p = planes.get(key);
-      if (!p) { p = { coord: pos[a * 3 + ax], area: 0, tris: [], min: [1e9, 1e9], max: [-1e9, -1e9] }; planes.set(key, p); }
-      const A = [pos[a * 3 + u], pos[a * 3 + v]], B = [pos[b * 3 + u], pos[b * 3 + v]], C = [pos[c * 3 + u], pos[c * 3 + v]];
-      p.area += Math.abs((B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1])) / 2;
-      p.tris.push([A, B, C]);
-      for (const P of [A, B, C]) { p.min[0] = Math.min(p.min[0], P[0]); p.min[1] = Math.min(p.min[1], P[1]); p.max[0] = Math.max(p.max[0], P[0]); p.max[1] = Math.max(p.max[1], P[1]); }
-    }
-    let best = null;
-    for (const p of planes.values()) if (!best || p.area > best.area) best = p;
-    if (!best) continue;
-    const inside = (x, y) => best.tris.some(([A, B, C]) => {
-      const d1 = (x - B[0]) * (A[1] - B[1]) - (A[0] - B[0]) * (y - B[1]);
-      const d2 = (x - C[0]) * (B[1] - C[1]) - (B[0] - C[0]) * (y - C[1]);
-      const d3 = (x - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (y - A[1]);
-      return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
-    });
-    const F = Math.min(best.max[0] - best.min[0], best.max[1] - best.min[1]);
-    const box = F * 0.36, inset = F * 0.07;
-    const corners = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
-    for (const [su, sv] of corners) {
-      const cu = (su > 0 ? best.max[0] : best.min[0]) - su * (inset + box / 2);
-      const cv = (sv > 0 ? best.max[1] : best.min[1]) - sv * (inset + box / 2);
-      let ok = true;
-      for (let i = -1; i <= 1 && ok; i++) for (let j = -1; j <= 1 && ok; j++) ok = inside(cu + i * box * 0.5, cv + j * box * 0.5);
-      if (!ok) continue;
-      const centre = [0, 0, 0];
-      centre[ax] = best.coord; centre[u] = cu; centre[v] = cv;
-      const normal = [0, 0, 0]; normal[ax] = sgn;
-      spots.push({ centre, normal, box, area: best.area });
-      break;
-    }
-  }
-  return spots;
 }
 
 export function createHero(canvas) {
@@ -254,21 +154,52 @@ export function createHero(canvas) {
   const meshes = [];
   let ready = false;
   // the disassembled pieces double as the project menu: picking, focus and screen anchors
-  const menu = { on: 0, onT: 0, slots: null, forced: -1, onFrame: null, onSelect: null, shown: false };
+  const menu = { on: 0, onT: 0, turn: 0, slots: null, forced: -1, onFrame: null, onSelect: null, shown: false };
   // turned so the circular face (four coves meeting) faces right, as on the cover
   const model = new THREE.Group();
   model.rotation.y = Math.PI / 2;
   rig.add(model);
 
+  // a sticker lying on one face of a piece
+  const pictures = new Map();   // each picture is loaded once and shared by the pieces' own materials
+  function sticker([, name, face, x, y, z, size, tilt]) {
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1));
+    if (!pictures.has(name)) {
+      pictures.set(name, new Promise((done, fail) => {
+        new THREE.TextureLoader().load(`assets/stickers/${name}.webp`, (tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.anisotropy = 4;
+          done(tex);
+        }, undefined, fail);
+      }));
+    }
+    // a little light of their own, so the colours hold on the shaded faces under the halftone
+    const sm = new THREE.MeshStandardMaterial({ color: '#b8b8b8', transparent: true, alphaTest: 0.05, roughness: 0.6, emissive: '#ffffff', emissiveIntensity: 0.55, polygonOffset: true, polygonOffsetFactor: -4 });
+    // alpha is left as a mark for the halftone pass, which prints stickers with a lighter screen
+    Object.assign(sm, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ConstantAlphaFactor, blendAlpha: STICKER_MARK });
+    plane.material = sm;
+    plane.visible = false;
+    pictures.get(name).then((tex) => {
+      sm.map = sm.emissiveMap = tex;
+      sm.needsUpdate = true;
+      const { width, height } = tex.image;
+      plane.scale.set(width, height, 1).multiplyScalar(size * TARGET / Math.max(width, height));
+      plane.visible = true;
+    }).catch(() => console.warn(`sticker ${name} failed to load`));
+    // sides stand upright; flat faces read from the front of the menu
+    const n = new THREE.Vector3();
+    n[face[0]] = face[1] === '+' ? 1 : -1;
+    const up = (face[0] === 'y' ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).applyAxisAngle(n, tilt);
+    plane.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(up.clone().cross(n), up, n));
+    plane.position.set(x, y, z).multiplyScalar(TARGET).addScaledVector(n, 0.004);
+    plane.receiveShadow = true;
+    return { mesh: plane, normal: n };
+  }
+
   fetch('assets/cube.json').then((r) => r.json()).then((data) => {
     const s = TARGET / Math.max(...data.size);
-    // seeded so the sticker composition is identical on every visit
-    let seed = 808;
-    const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-    const decalKinds = ['barcode', 'tag', 'hatch', 'label', 'warn', 'capsule', 'vtext', 'hatch', 'barcode'];
     // centre the designed stack so modules separate both up and down
     const meanLift = data.modules.reduce((a, m) => a + m.explodeY, 0) / data.modules.length;
-    let dk = 0;
     data.modules.forEach((m) => {
       const pos = new Float32Array(m.pos.length);
       const c = m.center;
@@ -293,24 +224,9 @@ export function createHero(canvas) {
       mesh.position.copy(home);
       model.add(mesh);
 
-      // stickers on the solid corner of outward faces (skipping the coves)
-      const outSign = [Math.sign(home.x) || 1, Math.sign(home.y) || 1, Math.sign(home.z) || 1];
-      decalSpots(pos, nor, m.idx, outSign).forEach((spot, si) => {
-        if (si > 0 && rnd() < 0.5) return;
-        const kind = decalKinds[dk++ % decalKinds.length];
-        const aspect = DECAL_ASPECT[kind];
-        const tex = canvasTex(256 * Math.min(aspect, 2), 256 / Math.max(1, aspect / 2), DECALS[kind]);
-        let w = spot.box, h = w / aspect;
-        if (h > spot.box) { h = spot.box; w = h * aspect; }
-        const dmat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -4, alphaTest: 0.05 });
-        const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), dmat);
-        const n = new THREE.Vector3(...spot.normal);
-        plane.position.set(...spot.centre).addScaledVector(n, 0.003);
-        plane.lookAt(plane.position.clone().add(n));
-        if (Math.abs(n.y) > 0.9) plane.rotateZ(Math.round(rnd() * 3) * Math.PI / 2);
-        plane.receiveShadow = true;
-        mesh.add(plane);
-      });
+      // the number of the project this piece opens (see stickers.js)
+      const plate = sticker(STICKERS.find((d) => d[0] === m.order));
+      mesh.add(plate.mesh);
 
       const radial = home.clone().setY(0);
       if (radial.lengthSq() < 1e-6) radial.set(1, 0, 0);
@@ -323,18 +239,21 @@ export function createHero(canvas) {
         axis: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(),
         spin: (Math.random() - 0.5) * 1.2,
         hover: 0, hoverT: 0,
-        flip: 0,
+        flip: 0, flipped: 0,
+        face: Math.atan2(plate.normal.x, plate.normal.z), yaw: 0,   // where its number points, and its turn to show it
+        apart: 0, seated: true,   // how far out of the cube it is, for the stone sounds
         dim: 0,
-        tint: [mesh.material, ...mesh.children.map((d) => d.material)].map((m) => ({ m, base: m.color.clone() })),
+        tint: [mesh.material, ...mesh.children.map((d) => d.material)].flatMap((m) => [m.color, m.emissive]).map((c) => ({ c, base: c.clone() })),
         introAxis: new THREE.Vector3(Math.random() - 0.5, 1, Math.random() - 0.5).normalize(),
       };
       mesh.userData.mod = mod;
       modules.push(mod);
       meshes.push(mesh);
     });
-    // menu slots run down the exploded stack, top piece first
+    // menu slots run down the exploded stack, top piece first; a piece keeps its slot, as its number
+    // is the project that slot opens
     menu.slots = modules.slice().sort((a, b) => b.lift - a.lift);
-    menu.slots.forEach((mod, i) => { mod.slot = i; });
+    menu.slots.forEach((mod, i) => { mod.slot = i; mod.side = i % 2 ? 1 : -1; });
     ready = true;
   }).catch((err) => console.warn('cube.json failed to load', err));
 
@@ -360,6 +279,8 @@ export function createHero(canvas) {
         c.rgb = pow(max(c.rgb, 0.0), vec3(1.0 / 2.2));
         vec2 p = gl_FragCoord.xy;
         float a = c.a;
+        float mark = 1.0 - smoothstep(0.01, 0.03, abs(a - ${STICKER_MARK}));
+        a = mix(a, 1.0, mark);
         // carbon-fibre weave background, as on the cover
         vec2 cell = floor(p / 4.0);
         vec2 f = fract(p / 4.0);
@@ -374,7 +295,7 @@ export function createHero(canvas) {
         vec2 g = fract(q) - 0.5;
         float r = sqrt(clamp(1.0 - lum, 0.0, 1.0)) * 0.64 + 0.08;
         float dotm = smoothstep(r + 0.07, r - 0.07, length(g));
-        vec3 ink = mix(c.rgb * 1.06, c.rgb * 0.42, dotm * 0.85);
+        vec3 ink = mix(c.rgb * 1.06, c.rgb * 0.42, dotm * mix(0.85, 0.3, mark));
         vec3 col = mix(bg, ink, a);
         col += (hash(p + uTime) - 0.5) * 0.04;
         vec2 uv = vUv - 0.5;
@@ -390,6 +311,8 @@ export function createHero(canvas) {
   quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post));
 
   /* ---------------- state + input ---------------- */
+  let stone = null;   // { slide(speed), knock(order, landing, delay) }: the sound of the pieces moving
+  const heard = { burst: 0, dragY: 0, open: false };   // the motion already turned into sound
   const state = {
     explode: 0, explodeT: 0,
     shift: 0, shiftT: 0, fh: 11,   // vertical follow of the visible window (+1 = up half a screen)
@@ -500,13 +423,13 @@ export function createHero(canvas) {
   const CAM_U = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
 
   // a menu place, fixed on screen: even rows down the view, alternating left and right of the
-  // stack's axis, carried back into model space through the world, rig and model turns
-  function menuPlace(slot) {
+  // stack's axis (mod.side), carried back into model space through the world, rig and model turns
+  function menuPlace({ slot, side }) {
     const n = menu.slots.length;
     const span = camera.top - camera.bottom;
     const top = camera.top - span * MENU_BAND[0], bottom = camera.bottom + span * MENU_BAND[1];
     const y = top - (slot + 0.5) / n * (top - bottom);
-    const x = (slot % 2 ? 1 : -1) * Math.min(span * MENU_COL, (camera.right - camera.left) * 0.16);
+    const x = side * Math.min(span * MENU_COL, (camera.right - camera.left) * 0.16);
     _qi.copy(world.quaternion).invert();
     return _p.copy(CAM_R).multiplyScalar(x).addScaledVector(CAM_U, y)
       .applyQuaternion(_qi).divideScalar(rig.scale.x)
@@ -536,6 +459,9 @@ export function createHero(canvas) {
 
     // hover: pick the module under the pointer (or the one whose menu label is pointed at)
     menu.on += (menu.onT - menu.on) * Math.min(1, dt * 6);
+    // the pieces turn to the viewer more slowly than they travel, so a quick scroll doesn't whip them round
+    menu.turn += (menu.on - menu.turn) * Math.min(1, dt * 3);
+    const facing = menu.turn * menu.turn * (3 - 2 * menu.turn);
     const live = menuLive();
     let hovered = null;
     if (ready && live) hovered = menu.forced >= 0 ? menu.slots[menu.forced] : pick();
@@ -545,13 +471,22 @@ export function createHero(canvas) {
     document.body.classList.toggle('cube-menu-hover', !!hovered && live);
 
     const e = state.explode;
+    let slid = 0;
+    // the cube also grinds, more quietly, as it bursts open and as it is turned by hand
+    let grind = Math.abs(state.burst - heard.burst) * 0.1 + Math.min(0.35 * dt, Math.abs(state.dragY - heard.dragY) * 0.12) * (1 - e);
+    heard.dragY = state.dragY;
+    heard.burst = state.burst;
+    if (stone && (heard.open ? state.burst < 0.05 : state.burst > 0.1)) {
+      heard.open = !heard.open;
+      [6, 3, 1].forEach((order, i) => stone.knock(order, !heard.open, i * 0.07));
+    }
     for (const mod of modules) {
       mod.hoverT = mod === hovered ? 1 : 0;
       mod.hover += (mod.hoverT - mod.hover) * Math.min(1, dt * 8);
       // in the menu the other pieces sink back into the halftone while one is picked
       const dimT = live && hovered && mod !== hovered ? 1 : 0;
       mod.dim += (dimT - mod.dim) * Math.min(1, dt * 6);
-      for (const { m, base } of mod.tint) m.color.copy(base).multiplyScalar(1 - mod.dim * 0.5);
+      for (const { c, base } of mod.tint) c.copy(base).multiplyScalar(1 - mod.dim * 0.5);
 
       // intro: modules descend into place in their assembly order
       const ip = Math.min(1, Math.max(0, (intro.v - mod.order * 0.075) / 0.45));
@@ -561,6 +496,17 @@ export function createHero(canvas) {
       // scroll: designed vertical stack, top of the stack leaves first
       const ep = Math.min(1, Math.max(0, (e - (7 - mod.order) * 0.045) / 0.68));
       const ee = ep * ep * (3 - 2 * ep);
+      slid += Math.abs(ep - mod.apart);
+      mod.apart = ep;
+      if (mod.seated ? ep > 0.03 : ep < 0.005) {
+        mod.seated = !mod.seated;
+        if (stone) stone.knock(mod.order, mod.seated);
+      }
+      // a clicked piece breaks loose, grinds round and drops back in
+      grind += Math.max(0, mod.flip - mod.flipped) * 0.16;
+      if (stone && mod.flipped === 0 && mod.flip > 0) stone.knock(mod.order, false);
+      if (stone && mod.flipped < 0.97 && mod.flip >= 0.97) stone.knock(mod.order, true);
+      mod.flipped = mod.flip;
 
       const out = mod.home.clone().normalize();
       mod.mesh.position.copy(mod.home)
@@ -568,19 +514,28 @@ export function createHero(canvas) {
         .addScaledVector(mod.radial, SPREAD * ee + state.burst * 0.9);
       // in the menu every piece glides to its own place in an evenly spaced zigzag
       const mo = menu.on * ee;
-      if (mo > 0 && menu.slots) mod.mesh.position.lerp(menuPlace(mod.slot), mo);
+      if (mo > 0 && menu.slots) mod.mesh.position.lerp(menuPlace(mod), mo);
       mod.mesh.position
         .addScaledVector(mod.radial, mod.hover * menu.on * 0.25)
         .addScaledVector(out, mod.hover * 0.22 + state.burst * 0.35 + Math.sin(mod.flip * Math.PI) * 0.9);
       mod.mesh.scale.setScalar(1 + mod.hover * menu.on * 0.08);
 
-      const ang = mod.spin * ee + state.burst * mod.spin * 0.4;
+      const ang = mod.spin * ee * (1 - mo * 0.6) + state.burst * mod.spin * 0.4;
       qa.setFromAxisAngle(mod.axis, ang);
       q.setFromAxisAngle(mod.introAxis, pre * 2.2);
       q.multiply(qa);
       if (mod.flip > 0) { qa.setFromAxisAngle(out, mod.flip * Math.PI * 0.5 * 4); q.multiply(qa); }
+      // in the menu every piece turns its number to the viewer, and sways a little so it stays alive
+      const front = Math.PI / 4 + mod.side * MENU_TURN + Math.sin(t * 0.5 + mod.slot * 1.7) * 0.1;
+      const turn = front - mod.face - rig.rotation.y - model.rotation.y - world.rotation.y;
+      // the short way round when it sets off, either way, and no change of mind while it is turning
+      const near = facing > 0.001 && facing < 0.999 ? mod.yaw : 0;
+      mod.yaw = near + Math.atan2(Math.sin(turn - near), Math.cos(turn - near));
+      if (facing > 0) q.premultiply(qa.setFromAxisAngle(UP, mod.yaw * facing * ee));
       mod.mesh.quaternion.copy(q);
     }
+
+    if (stone && dt > 0 && modules.length) stone.slide((slid / modules.length + grind) / dt);
 
     // the plinth drops as the stack opens, and further if a low piece would cut into the slab:
     // keep the slab top under the lowest corner of every module (model only turns about Y)
@@ -609,20 +564,14 @@ export function createHero(canvas) {
     // where each piece sits on screen, for the menu labels
     if (menu.onFrame && menu.slots && (menu.on > 0.005 || menu.shown)) {
       scene.updateMatrixWorld();
-      // each time the menu appears, hand out the places so pieces travel as little as possible:
-      // top of the stack first, and within each row pair the piece further left takes the left place
+      // each time the menu appears, pieces travel as little as possible: the zigzag starts on
+      // whichever side suits more of them
       if (!menu.shown) {
-        const seen = new Map(menu.slots.map((mod) => {
-          // where it sits once fully apart: model and rig turn about Y, the pointer turns the world
-          _v.copy(mod.home).addScaledVector(UP, mod.lift).addScaledVector(mod.radial, SPREAD)
-            .applyAxisAngle(UP, model.rotation.y + 0.9 + t * 0.035).applyQuaternion(world.quaternion);
-          return [mod, { x: _v.dot(CAM_R), y: _v.dot(CAM_U) }];
-        }));
-        menu.slots.sort((a, b) => seen.get(b).y - seen.get(a).y);
-        for (let i = 0; i + 1 < menu.slots.length; i += 2) {
-          if (seen.get(menu.slots[i]).x > seen.get(menu.slots[i + 1]).x) menu.slots.splice(i, 2, menu.slots[i + 1], menu.slots[i]);
-        }
-        menu.slots.forEach((mod, i) => { mod.slot = i; });
+        // where a piece sits once fully apart: model and rig turn about Y, the pointer turns the world
+        const seenX = (mod) => _v.copy(mod.home).addScaledVector(UP, mod.lift).addScaledVector(mod.radial, SPREAD)
+          .applyAxisAngle(UP, model.rotation.y + 0.9 + t * 0.035).applyQuaternion(world.quaternion).dot(CAM_R);
+        const lean = menu.slots.reduce((sum, mod, i) => sum + (i % 2 ? 1 : -1) * seenX(mod), 0);
+        menu.slots.forEach((mod, i) => { mod.side = (i % 2 ? 1 : -1) * (lean < 0 ? -1 : 1); });
       }
       menu.shown = menu.on > 0.005;
       const anchors = menu.slots.map((mod) => {
@@ -653,10 +602,12 @@ export function createHero(canvas) {
       if (v && !state.running) clock.getDelta();
       state.running = v;
       // a stopped loop can't fade the menu out, so drop it at once
-      if (!v && menu.shown && menu.onFrame) { menu.on = 0; menu.shown = false; menu.onFrame([], 0, -1); }
+      if (!v && menu.shown && menu.onFrame) { menu.on = menu.turn = 0; menu.shown = false; menu.onFrame([], 0, -1); }
       if (!v) document.body.classList.remove('cube-hover', 'cube-menu-hover');
+      if (!v && stone) stone.slide(0);
     },
     burst,
+    setStone(s) { stone = s; },
     // menu: { onFrame(anchors, on, hovered), onSelect(slot) }
     setMenu(opts) { Object.assign(menu, opts); },
     setMenuOn(v) { menu.onT = v; },
