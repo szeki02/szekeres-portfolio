@@ -43,7 +43,7 @@ const UNITS = [[['part'], 0.8], [['part'], 1.15], [['part'], 0.7], [['part', 'pa
 
 export function createSound(root) {
   const AC = window.AudioContext || window.webkitAudioContext;
-  if (!root || !AC) return { start() {}, show() {}, slide() {}, knock() {}, duck() {}, cue() {}, piece() {}, bed() {}, paper() {}, assemble() {}, hold() {}, delay: () => 0, muted: () => false };
+  if (!root || !AC) return { start() {}, show() {}, slide() {}, knock() {}, duck() {}, cue() {}, piece() {}, bed() {}, paper() {}, assemble() {}, hold() {}, delay: () => 0, turn() {}, muted: () => false };
 
   const el = (s) => root.querySelector(s);
   const now = el('.player__now'), btn = el('.player__mute'), label = el('.player__label'), title = el('.player__title'), by = el('.player__by'), info = el('.player__info');
@@ -226,17 +226,19 @@ export function createSound(root) {
   }
 
   document.addEventListener('visibilitychange', () => { if (document.hidden) { slide(0); Object.keys(beds).forEach((b) => bed(b, 0)); } sync(); });
-  btn.addEventListener('click', () => {
-    on = !on;
+  function turn(v) {
+    on = v;
     store.set(on ? 'on' : 'off');
     if (ctx) ramp(effects.gain, on ? EFFECTS : 0, 0.05);
     if (on && ctx) wake(); else sync();
-  });
+  }
+  btn.addEventListener('click', () => turn(!on));
 
   /* ---------------- first click, tap or key ---------------- */
   const GESTURES = ['pointerup', 'keydown'];
   function wake() { ctx.resume(); tapes.forEach((d) => d.prime()); sync(); }
-  const gesture = (e) => { if (!btn.contains(e.target)) wake(); };
+  // but not on what sets the sound itself: the mute button, and the opening note's two answers
+  const gesture = (e) => { if (!btn.contains(e.target) && !(e.target.closest && e.target.closest('[data-sound]'))) wake(); };
 
   function start() {
     started = true;
@@ -409,6 +411,7 @@ export function createSound(root) {
   return {
     start, slide, knock, cue, piece, bed, paper, assemble, hold,
     muted: () => !on,
+    turn,   // sound on (true) or off, as the mute button does
     // seconds from asking for a sound to hearing it: most of it is the speakers, wireless ones above all
     delay: () => (awake() ? Math.min(0.3, ctx.outputLatency || ctx.baseLatency || 0) : 0),
     // the section whose song should play

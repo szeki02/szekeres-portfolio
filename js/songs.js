@@ -4,6 +4,7 @@
 //   section  id of the section in index.html
 //   title    shown in the player
 //   by       artist or source, shown after the title (may stay empty)
+//   rights   optional: who holds the rights, for the list at the end of the page, if that is not `by`
 //   file     file name inside assets/audio/songs/
 //   level    optional: evens out loud and quiet recordings, 1 = as recorded
 //   under    optional, for a song with a hushed opening: how long the song before it lingers beneath, in seconds
@@ -14,15 +15,15 @@
 //            on / off: further sections the song plays in, with the beat and held in the quiet part before it
 // While a slot has no file, the song before it plays on.
 export const SONGS = [
-  { section: 'top',      title: 'Main Menu', by: 'Ace Combat 7', file: 'ace-combat-7-main-menu.mp3',
+  { section: 'top',      title: 'Main Menu', by: 'Ace Combat 7', rights: 'Project Aces', file: 'ace-combat-7-main-menu.mp3',
     beat: { at: 76.8, phrase: 19.20115, on: ['about', 'contact'], off: ['experience'] } },   // from 1:17
-  { section: 'cameroon', title: 'Potential', by: '', file: 'potential.mp3', level: 0.46 },
-  { section: 'garden',   title: 'Dead Metal', by: '', file: 'dead-metal.mp3', level: 0.64, under: 2.2 },
+  { section: 'cameroon', title: 'Potential', by: 'Alfa Mist', file: 'potential.mp3', level: 0.46 },
+  { section: 'garden',   title: 'Dead Metal', by: 'Rhys Lindsay', file: 'dead-metal.mp3', level: 0.64, under: 2.2 },
   { section: 'studio5',  title: 'Digital Love', by: 'Daft Punk', file: 'digital-love-instrumental.mp3', level: 0.73 },   // instrumental, cut to start at 0:08
-  { section: 'studio4',  title: 'Camp Approach', by: '', file: 'camp-approach.mp3', level: 1.3, under: 2.4 },
-  { section: 'helsinki', title: 'Rosco', by: '', file: 'rosco.mp3', level: 0.44 },   // cut to start at 0:46
-  { section: 'torxa',    title: 'Departure Lounge 2', by: '', file: 'departure-lounge-2.mp3', level: 0.47 },
-  { section: 'grid',     title: 'Isentropic Flow', by: '', file: 'isentropic-flow.mp3', level: 0.56 },
+  { section: 'studio4',  title: 'Camp Approach', by: 'Chris Remo', file: 'camp-approach.mp3', level: 1.3, under: 2.4 },
+  { section: 'helsinki', title: 'Rosco', by: 'Mabanua', file: 'rosco.mp3', level: 0.44 },   // cut to start at 0:46
+  { section: 'torxa',    title: 'Departure Lounge 2', by: 'Ridge Racer', rights: 'Ridge Racer series', file: 'departure-lounge-2.mp3', level: 0.47 },
+  { section: 'grid',     title: 'Isentropic Flow', by: 'FromSoftware', file: 'isentropic-flow.mp3', level: 0.56 },
 ];
 
 // every section a song plays in

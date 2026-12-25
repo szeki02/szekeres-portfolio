@@ -69,6 +69,16 @@
     <div class="hud__clock"><span class="hud__label">BCN</span> <span class="clock" data-tz="Europe/Madrid">--:--</span> <span class="hud__label">BUD</span> <span class="clock" data-tz="Europe/Budapest">--:--</span></div>
   </div>
 
+  <!-- opening note about the theme songs (initNote in js/main.js) -->
+  <aside class="note" aria-label="About the music" hidden>
+    <span class="px note__tag">[ Theme songs ]</span>
+    <p class="note__txt">Every project here has its own theme song. Music plays an important role in my design process: it creates the backdrop for everything I design.</p>
+    <div class="note__btns">
+      <button type="button" class="px note__btn note__btn--on" data-sound="on">Listen along</button>
+      <button type="button" class="px note__btn" data-sound="off">Stay muted</button>
+    </div>
+  </aside>
+
   <div class="player">
     <span class="player__now" hidden>
       <span class="player__bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
@@ -1001,6 +1011,14 @@
           <a href="#top" class="magnetic" data-cursor="top">Back to top ↑</a>
         </div>
       </div>
+      <!-- filled from js/songs.js -->
+      <details class="rights">
+        <summary><span class="px">Music rights</span><span class="rights__plus" aria-hidden="true"></span></summary>
+        <div class="rights__body">
+          <p>All rights to the songs belong to their respective owners.</p>
+          <ul class="rights__list"></ul>
+        </div>
+      </details>
       <footer class="footer">
         <span>© 2026 Dávid László Szekeres</span>
         <span class="px">DESIGNER // ARCHITECT</span>

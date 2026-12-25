@@ -2,6 +2,6 @@
 tools/
 # superseded binary of the life-cycle geometry (now shipped in assets/lifecycle-geometry.json)
 assets/lifecycle.bin
-# commercial recordings: kept on David's PC, not in this public repository
-assets/audio/songs/
-assets/audio/Halo 3 Odst Virgil 'Ringtone'.mp3
+# recordings the site no longer plays
+assets/audio/songs/digital-love.mp3
+assets/audio/songs/punkrocker.mp3

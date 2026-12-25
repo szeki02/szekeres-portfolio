@@ -171,6 +171,42 @@ function scramble(el, text, frames = 26) {
 }
 
 /* ------------------------------------------------------------------ */
+/* the theme songs: a note at the start, whose they are at the end     */
+/* ------------------------------------------------------------------ */
+// comes up once the title screen is in place; either answer closes it, and so does scrolling on
+function showNote() {
+  const note = $('.note');
+  const close = () => {
+    if (!note.classList.contains('is-on')) return;
+    note.classList.remove('is-on');
+    document.body.classList.remove('has-note');
+    lenis.off('scroll', passed);
+    document.removeEventListener('keydown', esc);
+    setTimeout(() => { note.hidden = true; }, 500);
+  };
+  const passed = () => { if (window.scrollY > window.innerHeight * 0.6) close(); };
+  const esc = (e) => { if (e.key === 'Escape') close(); };
+  note.addEventListener('pointerdown', (e) => e.stopPropagation());   // not a click on the cube behind it
+  $$('[data-sound]', note).forEach((b) => b.addEventListener('click', () => { sound.turn(b.dataset.sound === 'on'); close(); }));
+  note.hidden = false;
+  note.getBoundingClientRect();   // so it slides in from where it starts
+  note.classList.add('is-on');
+  document.body.classList.add('has-note');
+  lenis.on('scroll', passed);
+  document.addEventListener('keydown', esc);
+}
+
+function initRights() {
+  $('.rights__list').append(...SONGS.filter((s) => s.file).map((s) => {
+    const li = document.createElement('li'), title = document.createElement('b'), owner = document.createElement('span');
+    title.textContent = s.section === 'top' ? `${s.by}, ${s.title}` : s.title;
+    owner.textContent = s.rights || s.by;
+    li.append(title, owner);
+    return li;
+  }));
+}
+
+/* ------------------------------------------------------------------ */
 /* loader + intro                                                      */
 /* ------------------------------------------------------------------ */
 // only what the first two screens need; the rest lazy-loads
@@ -234,7 +270,8 @@ function intro() {
     .from('.hero__vertical, .hero__years', { opacity: 0, x: 30, duration: 1.2, stagger: 0.1 }, '<')
     .from('.hero__ticks li', { scaleX: 0, transformOrigin: 'right', duration: 0.8, stagger: 0.04 }, '<')
     .from('.hero .mark', { scale: 0, rotate: 90, duration: 1, stagger: 0.06 }, '<')
-    .from('.hud', { opacity: 0, duration: 1 }, '<');
+    .from('.hud', { opacity: 0, duration: 1 }, '<')
+    .add(showNote, '-=0.4');
 }
 
 /* ------------------------------------------------------------------ */
@@ -1321,16 +1358,18 @@ function initMeters() {
 /* experience accordions (animated <details>)                          */
 /* ------------------------------------------------------------------ */
 function initDetails() {
-  $$('.xp').forEach((d) => {
+  $$('.xp, .rights').forEach((d) => {
     const sum = $('summary', d);
-    const body = $('.xp__body', d);
+    const body = $('.xp__body, .rights__body', d);
+    // the music rights open at the very end of the page: follow them down
+    const opened = () => { ScrollTrigger.refresh(); if (d.matches('.rights')) { lenis.resize(); lenis.scrollTo('bottom', { duration: 0.8 }); } };
     sum.addEventListener('click', (e) => {
       e.preventDefault();
       if (d.open) {
         gsap.to(body, { height: 0, duration: 0.6, ease: 'expo.inOut', onComplete: () => { d.open = false; body.style.height = ''; ScrollTrigger.refresh(); } });
       } else {
         d.open = true;
-        gsap.fromTo(body, { height: 0 }, { height: 'auto', duration: 0.8, ease: 'expo.out', onComplete: () => ScrollTrigger.refresh() });
+        gsap.fromTo(body, { height: 0 }, { height: 'auto', duration: 0.8, ease: 'expo.out', onComplete: opened });
         gsap.from($('p', body), { y: 20, opacity: 0, duration: 0.8, ease: 'expo.out' });
       }
     });
@@ -1724,6 +1763,7 @@ document.fonts.ready.then(() => {
   initMarquees();
   initPano();
   initMeters();
+  initRights();
   initDetails();
   initContact();
   initLightbox();
