@@ -3,6 +3,7 @@
 // animations (Design Studio IV and V). Browsers keep a page silent until the visitor clicks, taps or presses a key,
 // so everything waits for the first of those (scrolling does not count).
 import { SONGS, sectionsOf } from './songs.js';
+import { light } from './device.js';
 
 const SONG_DIR = 'assets/audio/songs/';
 const MUSIC = 0.55, EFFECTS = 0.5;   // levels
@@ -56,7 +57,8 @@ export function createSound(root) {
   let section = null;
   let ctx, early, tapes, reel, decks = [], music, ducker, effects, layers = [], knockBuf, pieceBuf, paperBuf, cogBuf;
   const beds = {};
-  let settle, swap;
+  let settle, swap, projects = null;
+  const atHome = () => !section || section === SONGS[0].section || section === 'about';
   let deck = null;                  // what plays the song in front: one of the tapes or the reel, below
 
   const awake = () => !!ctx && ctx.state === 'running';
@@ -167,6 +169,82 @@ export function createSound(root) {
     return d;
   }
 
+  // the reel for phones: a whole song in memory is far too much there, so two players stream it and hand over to each
+  // other at the same jumps. The next one waits, ready, at the spot where it has to take over
+  function makeRelay(out) {
+    let url, beat = null, mode = null, wanted = false, front = null, next = null, timer = 0, at = 0;
+    const players = [0, 1].map(() => {
+      const audio = new Audio(), gain = ctx.createGain();
+      ctx.createMediaElementSource(audio).connect(gain).connect(out);
+      return { audio, gain: gain.gain, rest: 0 };
+    });
+    const time = () => (front ? front.audio.currentTime : at);
+    const fade = (p, v, seconds) => {
+      const t = ctx.currentTime;
+      p.gain.cancelScheduledValues(t); p.gain.setValueAtTime(p.gain.value, t); p.gain.linearRampToValueAtTime(v, t + seconds);
+    };
+    const quit = () => { clearTimeout(timer); if (next) next.audio.pause(); next = null; };
+    // to(): the place in the song to go on from, asked again at the last moment as the song in front keeps running
+    function begin(to, seconds) {
+      quit();
+      const p = next = players.find((x) => x !== front), a = p.audio, ahead = front ? 0.6 : 0;
+      clearTimeout(p.rest);
+      if (a.src !== new URL(url, location.href).href) a.src = url;
+      const enter = () => {
+        if (next !== p) return;
+        const wait = front ? (a.currentTime - to()) * 1000 : 0;   // until the song in front reaches the same note
+        timer = setTimeout(() => {
+          if (next !== p || !wanted) return;
+          a.play().then(() => {
+            if (next !== p) return;
+            const old = front;
+            front = p; next = null;
+            fade(p, 1, seconds || 0.03);
+            if (old) { fade(old, 0, seconds); old.rest = setTimeout(() => { if (front !== old) old.audio.pause(); }, seconds * 1000 + 100); }
+            if (d === deck) { arrived(d); draw(); }
+          }, () => { if (next === p) next = null; draw(); });
+        }, Math.max(0, Math.min(1500, wait)));
+      };
+      const seek = () => {
+        if (next !== p) return;
+        const spot = to() + ahead;
+        if (Math.abs(a.currentTime - spot) < 0.05) { enter(); return; }
+        a.addEventListener('seeked', enter, { once: true });
+        a.currentTime = spot;
+      };
+      if (a.readyState >= 1) seek();
+      else { a.addEventListener('loadedmetadata', seek, { once: true }); a.load(); }
+    }
+    function settleBeat() {
+      if (!mode || next) return;
+      const t = time(), quietEnd = beat.at - LEAD, P = beat.phrase;
+      let to = null;
+      if (mode === 'on' && t < quietEnd) to = front ? t + Math.ceil((quietEnd - t) / P) * P : beat.at;
+      else if (mode === 'off' && t >= quietEnd) to = t % P < 5 ? t % P + P : t % P;
+      if (to === null) return;
+      if (front) { const shift = to - t; begin(() => time() + shift, BLEND); } else at = to;
+    }
+    players.forEach((p) => {
+      p.gain.value = 0;
+      p.audio.addEventListener('timeupdate', () => { if (p === front && d === deck) { settleBeat(); draw(); } });
+      p.audio.addEventListener('error', () => { if (p.audio.src && (p === front || p === next)) { next = null; missing(d, url); } });
+      p.audio.addEventListener('ended', () => {
+        if (p !== front) return;
+        front = null; at = mode === 'on' ? beat.at : 0;
+        if (wanted) begin(() => at, 0);
+      });
+    });
+    const d = {
+      load(u) { if (u === url) return; url = u; at = 0; },
+      play() { wanted = true; if (front && !front.audio.paused) arrived(d); else if (!next) { front = null; begin(() => at, 0); } },
+      pause() { wanted = false; at = time(); quit(); players.forEach((p) => { p.audio.pause(); p.gain.cancelScheduledValues(0); p.gain.value = 0; }); front = null; },
+      prime() { players.forEach((p) => { if (!p.audio.src) p.audio.load(); }); },
+      beat(b, m) { beat = b; mode = m; settleBeat(); },
+    };
+    Object.defineProperties(d, { paused: { get: () => !wanted }, time: { get: time } });
+    return d;
+  }
+
   function play() {
     if (song.beat) deck.beat(song.beat, ['on', 'off'].find((m) => song.beat[m].includes(section)) || null);
     deck.play();
@@ -237,7 +315,7 @@ export function createSound(root) {
 
   /* ---------------- first click, tap or key ---------------- */
   const GESTURES = ['pointerup', 'keydown'];
-  function wake() { ctx.resume(); tapes.forEach((d) => d.prime()); sync(); }
+  function wake() { ctx.resume(); tapes.forEach((d) => d.prime()); if (reel.prime) reel.prime(); sync(); }
   const listen = (f) => GESTURES.forEach((g) => document[f](g, gesture, true));
   function gesture(e) {
     if (btn.contains(e.target)) return;
@@ -252,9 +330,12 @@ export function createSound(root) {
     ducker = ctx.createGain();
     music.connect(ducker).connect(ctx.destination);
     // three tapes: quick scrolling can start a song while two others are still leaving
-    tapes = [0, 1, 2].map(() => strip(makeTape)); reel = strip(makeReel); decks = [...tapes, reel];
+    tapes = [0, 1, 2].map(() => strip(makeTape)); reel = strip(light ? makeRelay : makeReel); decks = [...tapes, reel];
     effects = ctx.createGain(); effects.gain.value = on ? EFFECTS : 0; effects.connect(ctx.destination);
-    const load = (file) => fetch(`assets/audio/${file}`).then((r) => { if (!r.ok) throw new Error(`${file} ${r.status}`); return r.arrayBuffer(); }).then((b) => ctx.decodeAudioData(b));
+    // on phones the effects are kept at half the sampling rate, which halves their memory
+    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const decoder = light && Offline ? new Offline(1, 1, 24000) : ctx;
+    const load = (file) => fetch(`assets/audio/${file}`).then((r) => { if (!r.ok) throw new Error(`${file} ${r.status}`); return r.arrayBuffer(); }).then((b) => decoder.decodeAudioData(b));
     LAYERS.forEach(([file, seconds, level, curve, rise, fall]) => load(file).then((buf) => {
       const src = ctx.createBufferSource(), gain = ctx.createGain();
       gain.gain.value = 0;
@@ -266,6 +347,9 @@ export function createSound(root) {
     }).catch((err) => console.warn('stone sound unavailable', err)));
     load('stone-knock.mp3').then((buf) => { knockBuf = buf; }).catch((err) => console.warn('knock unavailable', err));
 
+    // what the projects sound like: at once, or on a phone when the first of them comes up
+    projects = () => {
+    projects = null;
     load('model-pieces.mp3').then((buf) => { pieceBuf = buf; }).catch((err) => console.warn('model sounds unavailable', err));
     load('paper.mp3').then((buf) => { paperBuf = buf; }).catch((err) => console.warn('paper sounds unavailable', err));
     load('machine.mp3').then((buf) => { cogBuf = buf; }).catch((err) => console.warn('machine sounds unavailable', err));
@@ -277,6 +361,8 @@ export function createSound(root) {
       beds[name] = { gain: gain.gain, level, rise, fall, at: 0 };
       if (name in held) bed(name, held[name]);
     }).catch((err) => console.warn('model texture unavailable', err)));
+    };
+    if (!light || !atHome()) projects();
 
     ctx.addEventListener('statechange', () => { listen(awake() ? 'removeEventListener' : 'addEventListener'); sync(); });
     listen('addEventListener');
@@ -423,6 +509,7 @@ export function createSound(root) {
       clearTimeout(settle);
       settle = setTimeout(() => {
         section = id;
+        if (projects && !atHome()) projects();
         song = SONGS.find((s) => sectionsOf(s).includes(id)) || null;
         sync();
       }, SETTLE);

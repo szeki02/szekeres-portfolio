@@ -3,6 +3,7 @@
 // lattice is built as real struts on the outer envelope. Lengths are in millimetres (metres in Houdini).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { light } from './device.js';
 
 /* parameter spec — keys = Houdini parm names; 'mm' values are metres ×1000 in the file */
 const ST = [
@@ -358,8 +359,9 @@ export function createMaker(root, stage, { reduced, finePointer, loadModel, floo
     GY0 = -60,
     GY = 960;
   const GM = document.createElement('canvas');
-  GM.width = 2048;
-  GM.height = 2048;
+  /* the map of the gaps is drawn and sent to the graphics chip anew at every change: a quarter of the size on phones */
+  const GS = light ? 1024 : 2048;
+  GM.width = GM.height = GS;
   const gx = GM.getContext('2d');
   const gtex = new THREE.CanvasTexture(GM);
   gtex.wrapS = THREE.RepeatWrapping;
@@ -1168,9 +1170,9 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
     if (V.gaps_on && gimg) {
       const u = Math.atan2(rz, rx) / (2 * Math.PI) + 0.5,
         v = 1 - (ry + 60) / 960;
-      const ix = Math.min(2047, Math.max(0, Math.floor(u * 2048))),
-        iy = Math.min(2047, Math.max(0, Math.floor(v * 2048)));
-      if (gimg[(iy * 2048 + ix) * 4] > 127) return false;
+      const ix = Math.min(GS - 1, Math.max(0, Math.floor(u * GS))),
+        iy = Math.min(GS - 1, Math.max(0, Math.floor(v * GS)));
+      if (gimg[(iy * GS + ix) * 4] > 127) return false;
     }
     const r = Math.hypot(px, pz),
       ang = Math.atan2(pz, px);
@@ -1219,8 +1221,10 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
   function buildSTL() {
     const P = geo.attributes.position.array,
       R = restA,
-      tris = [];
-    const gimg = V.gaps_on ? gx.getImageData(0, 0, 2048, 2048).data : null;
+      /* room for every triangle at once: a list that grows is copied again and again */
+      tris = new Float64Array(IDX.length * 3 + [struts, joints].reduce((s, im) => s + (im ? im.count * im.geometry.index.count * 3 : 0), 0));
+    let nt = 0;
+    const gimg = V.gaps_on ? gx.getImageData(0, 0, GS, GS).data : null;
     for (let t = 0; t < IDX.length; t += 3) {
       const a = IDX[t] * 3,
         b = IDX[t + 1] * 3,
@@ -1237,7 +1241,7 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
         )
       )
         continue;
-      tris.push(P[a], P[a + 1], P[a + 2], P[b], P[b + 1], P[b + 2], P[c], P[c + 1], P[c + 2]);
+      for (const q of [a, b, c]) for (let k = 0; k < 3; k++) tris[nt++] = P[q + k];
     }
     /* lattice struts and joints, baked from their instances */
     const v3 = new THREE.Vector3(),
@@ -1252,11 +1256,13 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
         for (let t = 0; t < ix.count; t += 3)
           for (let q = 0; q < 3; q++) {
             v3.fromBufferAttribute(pp, ix.getX(t + q)).applyMatrix4(m4);
-            tris.push(v3.x, v3.y, v3.z);
+            tris[nt++] = v3.x;
+            tris[nt++] = v3.y;
+            tris[nt++] = v3.z;
           }
       }
     }
-    const n = tris.length / 9,
+    const n = nt / 9,
       buf = new ArrayBuffer(84 + n * 50),
       dv = new DataView(buf);
     const head = 'TORXA sleeve - Szekeres David - make your own - mm, Y up';
@@ -1313,15 +1319,15 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
     canvas,
     near: () => setBase('final'),
     ready: () => !!mesh,
-    draw(renderer, w, h, now) {
-      if (dirty && !busy && now - lastApply > 90) {
+    draw(renderer, w, h, now, dt) {
+      if (dirty && !busy && now - lastApply > (light ? 160 : 90)) {
         dirty = false;
         lastApply = now;
         apply();
       }
       cam.aspect = w / h;
       cam.updateProjectionMatrix();
-      ctl.update();
+      ctl.update(light ? dt / 1000 : null);
       renderer.render(scene, cam);
     },
   });

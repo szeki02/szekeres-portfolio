@@ -5,6 +5,8 @@
 // view, so from the opening angle they lie exactly as they do on the sheets.
 import * as THREE from 'three';
 import { thin, follow } from './moves.js';
+import { light, release, bytes, fromBase64 } from './device.js';
+import { createView } from './touch-view.js';
 
 const PER_ROW = 64, TEXELS = 4;
 const HOME = { az: 3.9086, el: 0.6533 };            // the renders' camera, fitted to the model
@@ -16,13 +18,14 @@ const K = { none: 0, fade: 1, drop: 2, grow: 3, sink: 4, lift: 5, spread: 6, par
 const VERT = /* glsl */`
 uniform sampler2D uTracks;
 uniform float uTime;
-attribute float aTrack;
+attribute vec4 aSpot;   // where the point is, in the model's own small steps, and its track
+uniform vec3 uLo, uStep;
 varying vec3 vRest;
 varying vec2 vSweep;    // x: where the changeover front stands (metres across the sheet), y: 1 arriving, -1 leaving
 varying float vSpread;  // metres from the building this surface has spread to
 varying float vAge;
 vec4 trk(int k) {
-  int id = int(aTrack + 0.5);
+  int id = int(aSpot.w + 0.5);
   return texelFetch(uTracks, ivec2((id % ${PER_ROW}) * ${TEXELS} + k, id / ${PER_ROW}), 0);
 }
 vec3 cycle(vec3 p) {
@@ -161,7 +164,8 @@ function score(tracks, classes, moves) {
     });
   });
   groups.cuts = CUTS.joints.map((y, j) => ({ u: CUTS.leg + 0.08 + j * 0.045, voice: 'pencil', pan: 0 }));
-  return thin(groups, (key) => (key === 'cuts' ? 99 : VOICE[key.split(' ')[0]][1]));
+  groups.vectors = ARRIVALS.map((_, k) => ({ u: VECTORS.grow + k * VECTORS.step + 0.05, voice: 'pencil', pan: 0 }));
+  return thin(groups, (key) => (key === 'cuts' || key === 'vectors' ? 99 : VOICE[key.split(' ')[0]][1]));
 }
 
 // the cutting planes, as dashed drafting lines: over each pre-roof, out past its edge and down to the ground
@@ -223,6 +227,75 @@ function cutLines(shared) {
   return mesh;
 }
 
+// Where people come from, as vectors on the ground towards the three entrances. From the commuter simulation: its 516
+// daily arrivals at Building O, grouped by the street they come along (Veszprem_Commuters/rhino/sim_data.json, trips of
+// agents with b = 7), turned onto this model (plan right is -z, plan up is -x; plan up lies 43.6 degrees west of north). The simulation knows one door only, so which
+// entrance each street leads to follows the routes drawn on the site plan. Each bends the
+// way the pedestrian path of the next stage does: the four points of a Bézier curve, in model metres (x, z).
+const ARRIVALS = [
+  { n: 176, way: [[-40.5, -36.5], [-32, -33.5], [-24.5, -28.5], [-18.2, -17.9]] },   // B: Wartha Vince street, from the north
+  { n: 92, way: [[-45, -26.5], [-36, -25], [-26, -23], [-20.3, -13.2]] },   // B: the campus path beside it
+  { n: 45, way: [[-27.5, 43], [-22.5, 35], [-17, 29], [-17.4, 16.8]] },   // C: from the campus
+  { n: 122, way: [[34, -41.5], [30, -35], [20.5, -32], [18.9, -19.8]] },   // A: the road from the east
+  { n: 70, way: [[47, -18], [36, -20.5], [25.5, -24], [21.9, -15.6]] },   // A: the street from the south
+  { n: 11, way: [[24, 44], [26.5, 24], [30.5, 1], [23.4, -7.2]] },   // A: the road from the south-west
+];
+const VECTORS = { grow: 5.2, step: 0.05, take: 0.4, fade: [6.25, 6.75], wide: 0.02, y: 0.45 };
+
+function arrivals(shared) {
+  const P = [], S = [], W = [], X = [], PIECES = 28;
+  ARRIVALS.forEach(({ n, way }, k) => {
+    const at = (t) => [0, 1].map((i) => (1 - t) ** 3 * way[0][i] + 3 * (1 - t) ** 2 * t * way[1][i] + 3 * (1 - t) * t * t * way[2][i] + t ** 3 * way[3][i]);
+    let len = 0;
+    for (let i = 0; i < 40; i++) { const a = at(i / 40), b = at((i + 1) / 40); len += Math.hypot(b[0] - a[0], b[1] - a[1]); }
+    const w = Math.max(0.42, n * VECTORS.wide) / 2, head = w * 1.35 + 0.8, tip = head * 1.35;   // half the head's width, and its length
+    const put = (along, side, end) => {
+      P.push(way[0][0], VECTORS.y, way[0][1], way[1][0], way[1][1]); W.push(...way[2], ...way[3]); S.push(along, side, end, k, tip, len);
+      return S.length / 6 - 1;
+    };
+    for (let i = 0; i <= PIECES; i++) {
+      const a = put(i / PIECES, -w, 0);
+      put(i / PIECES, w, 0);
+      if (i) X.push(a - 2, a - 1, a, a, a - 1, a + 1);
+    }
+    X.push(put(1, -head, 0), put(1, head, 0), put(1, 0, 1));
+  });
+  const g = new THREE.BufferGeometry();
+  const from = new THREE.InterleavedBuffer(new Float32Array(P), 5), spot = new THREE.InterleavedBuffer(new Float32Array(S), 6);
+  g.setAttribute('position', new THREE.InterleavedBufferAttribute(from, 3, 0));   // the tail
+  g.setAttribute('aBend', new THREE.InterleavedBufferAttribute(from, 2, 3));      // the first bend
+  g.setAttribute('aWay', new THREE.Float32BufferAttribute(W, 4));                 // the second bend and the head
+  g.setAttribute('aSpot', new THREE.InterleavedBufferAttribute(spot, 4, 0));      // share of the shaft, metres across, 1 at the tip, which vector
+  g.setAttribute('aSize', new THREE.InterleavedBufferAttribute(spot, 2, 4));      // length of the arrowhead and of the whole
+  g.setIndex(X);
+  const m = new THREE.ShaderMaterial({
+    transparent: true, side: THREE.DoubleSide, depthWrite: false,
+    uniforms: { uTime: shared.uTime },
+    vertexShader: `
+      attribute vec4 aSpot; attribute vec4 aWay; attribute vec2 aBend; attribute vec2 aSize;
+      uniform float uTime;
+      vec2 way(float t) {
+        float s = 1.0 - t;
+        return s * s * s * position.xz + 3.0 * s * s * t * aBend + 3.0 * s * t * t * aWay.xy + t * t * t * aWay.zw;
+      }
+      void main() {
+        float x = clamp((uTime - ${VECTORS.grow} - aSpot.w * ${VECTORS.step}) / ${VECTORS.take}, 0.0, 1.0);
+        float reach = (1.0 - pow(1.0 - x, 3.0)) * (1.0 - aSize.x / aSize.y);   // where the arrowhead sits by now
+        float t = aSpot.x * reach;
+        vec2 d = normalize(way(t + 0.02) - way(t - 0.02));
+        vec2 p = way(t) + d * aSpot.z * aSize.x + vec2(-d.y, d.x) * aSpot.y * smoothstep(0.0, 0.12, x);
+        gl_Position = projectionMatrix * viewMatrix * vec4(p.x, position.y, p.y, 1.0);
+        gl_Position.z -= 0.014;   // over the streets, which rise towards the south; still behind the building
+      }`,
+    fragmentShader: `
+      uniform float uTime;
+      void main() { gl_FragColor = vec4(0.72, 0.16, 0.56, 1.0 - smoothstep(${VECTORS.fade[0]}, ${VECTORS.fade[1]}, uTime)); }`,
+  });
+  const mesh = new THREE.Mesh(g, m);
+  mesh.frustumCulled = false; mesh.renderOrder = 4;
+  return mesh;
+}
+
 export function createDevCycle(canvas, { mobile = false, sound = null } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // colours are written exactly as sampled
@@ -255,17 +328,27 @@ export function createDevCycle(canvas, { mobile = false, sound = null } = {}) {
   paper.anisotropy = 8;
   const shared = {
     uTracks: { value: null }, uTime: { value: 0 }, tPaper: { value: paper }, uSun: { value: sunDir },
+    uLo: { value: new THREE.Vector3() }, uStep: { value: new THREE.Vector3() },
     uR: { value: home.R }, uU: { value: home.U }, uEye: { value: new THREE.Vector3() },
+  };
+  const view = createView();
+  // upright screens open on the building, draw back for the commuters' vectors and again for the new paths and court
+  const WHOLE = { z: 1, x: 0, y: 0 };
+  const ease = (u, a, b) => { const k = Math.min(1, Math.max(0, (u - a) / (b - a))); return k * k * (3 - 2 * k); };
+  const framing = (u) => {
+    if (state.w >= state.h) return WHOLE;
+    const near = 1 - ease(u, 4.5, 5.2), far = ease(u, 6.6, 8.2);
+    return { z: 1.22 + 0.28 * near - 0.14 * far, x: -0.03 - 0.02 * near + 0.03 * far, y: -0.045 - 0.03 * near + 0.015 * far };
   };
   const state = { u: 0, uT: 0, active: false, ready: false, w: 1, h: 1, az: 0, azT: 0, drag: false };
 
-  let sounds = [];
+  let drawn = false, asleep = false, sounds = [];
   const play = sound && follow(sound, SWEEPS, 6, 1.5);
 
-  const cuts = cutLines(shared);
+  const cuts = cutLines(shared), vectors = arrivals(shared);
   const depthMat = new THREE.ShaderMaterial({
     uniforms: shared, side: THREE.DoubleSide,
-    vertexShader: VERT + 'void main() { gl_Position = projectionMatrix * viewMatrix * vec4(cycle(position), 1.0); }',
+    vertexShader: VERT + 'void main() { gl_Position = projectionMatrix * viewMatrix * vec4(cycle(uLo + aSpot.xyz * uStep), 1.0); }',
     fragmentShader: CUT + '\n#include <packing>\nvoid main() { cut(); gl_FragColor = packDepthToRGBA(gl_FragCoord.z); }',
   });
 
@@ -281,7 +364,7 @@ export function createDevCycle(canvas, { mobile = false, sound = null } = {}) {
         varying vec3 vPos;
         uniform float uRank;
         void main() {
-          vec3 transformed = cycle(position);
+          vec3 transformed = cycle(uLo + aSpot.xyz * uStep);
           vPos = transformed;
           vec3 transformedNormal = vec3(0.0, 1.0, 0.0);
           vec4 worldPosition = vec4(transformed, 1.0);
@@ -360,10 +443,13 @@ export function createDevCycle(canvas, { mobile = false, sound = null } = {}) {
     return m;
   }
 
-  const ready = fetch('assets/devcycle.json').then((r) => { if (!r.ok) throw new Error('devcycle.json ' + r.status); return r.json(); }).then((meta) => {
-    const s = atob(meta.data), u8 = new Uint8Array(s.length);
-    for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
-    const buf = u8.buffer, T = meta.tracks, rand = rng(1984);
+  const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${url} ${r.status}`); return r.json(); });
+  const ready = Promise.all([
+    json('assets/devcycle-meta.json'),
+    bytes('assets/devcycle.bin', () => json('assets/devcycle.json').then((j) => fromBase64(j.data))),
+  ]).then(([meta, buf]) => {
+    const T = meta.tracks, rand = rng(1984);
+    shared.uLo.value.fromArray(meta.lo); shared.uStep.value.fromArray(meta.sc);
     const rows = Math.ceil(T.length / PER_ROW), data = new Float32Array(PER_ROW * TEXELS * rows * 4);
     const moves = T.map((t) => choreograph(meta.classes[t[0]], t, rand));
     if (sound) sounds = score(T, meta.classes, moves);
@@ -380,12 +466,12 @@ export function createDevCycle(canvas, { mobile = false, sound = null } = {}) {
     const order = ['ground', 'pitch', 'ground2', 'path', 'green', 'court', 'lines'];
     for (const ch of meta.chunks) {
       const name = meta.classes[ch.c];
-      const q = new Uint16Array(buf, ch.p, ch.v * 3), pos = new Float32Array(ch.v * 3);
-      for (let i = 0; i < pos.length; i++) pos[i] = meta.lo[i % 3] + q[i] * meta.sc[i % 3];
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      geo.setAttribute('aTrack', new THREE.BufferAttribute(new Float32Array(new Uint16Array(buf, ch.t, ch.v)), 1));
-      geo.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, ch.x, ch.i), 1));
+      // place and track stay in the 16-bit steps the file holds, half the size of floats; the shader works them out
+      const q = new Uint16Array(buf, ch.p, ch.v * 3), track = new Uint16Array(buf, ch.t, ch.v), spot = new Uint16Array(ch.v * 4);
+      for (let i = 0; i < ch.v; i++) { spot[i * 4] = q[i * 3]; spot[i * 4 + 1] = q[i * 3 + 1]; spot[i * 4 + 2] = q[i * 3 + 2]; spot[i * 4 + 3] = track[i]; }
+      const geo = new THREE.BufferGeometry(), index = new Uint32Array(buf, ch.x, ch.i);
+      geo.setAttribute('aSpot', new THREE.BufferAttribute(spot, 4));
+      geo.setIndex(new THREE.BufferAttribute(ch.v < 65536 ? new Uint16Array(index) : new Uint32Array(index), 1));
       const mesh = new THREE.Mesh(geo, material(name, Math.max(0, order.indexOf(name))));
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
@@ -393,12 +479,13 @@ export function createDevCycle(canvas, { mobile = false, sound = null } = {}) {
       mesh.customDepthMaterial = depthMat;
       scene.add(mesh);
     }
-    scene.add(cuts);
+    scene.add(cuts, vectors);
     state.ready = true;
     resize();
   });
 
   function resize() {
+    if (asleep) return;
     const r = canvas.getBoundingClientRect();
     state.w = Math.max(2, r.width); state.h = Math.max(2, r.height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -418,7 +505,6 @@ export function createDevCycle(canvas, { mobile = false, sound = null } = {}) {
   window.addEventListener('pointerup', () => { state.drag = false; });
 
   const clock = new THREE.Clock();
-  let drawn = false;
   function draw(dt) {
     const before = state.u;
     state.u += (state.uT - state.u) * Math.min(1, dt * 7);
@@ -429,11 +515,13 @@ export function createDevCycle(canvas, { mobile = false, sound = null } = {}) {
     drawn = true;
     shared.uTime.value = state.u;
     cuts.visible = state.u > CUTS.leg && state.u < CUTS.leg + 1.4;
+    vectors.visible = state.u > VECTORS.grow && state.u < VECTORS.fade[1];
     const v = basis(HOME.az + state.az + Math.sin(clock.elapsedTime * 0.12) * 0.035, HOME.el);
     shared.uEye.value.copy(v.F);
     camera.position.copy(target).addScaledVector(v.F, 160);
     camera.up.copy(v.U);
     camera.lookAt(target);
+    view.apply(camera, state.w, state.h, dt, framing(state.u));
     renderer.render(scene, camera);
   }
   (function tick() {
@@ -442,9 +530,16 @@ export function createDevCycle(canvas, { mobile = false, sound = null } = {}) {
   }());
 
   return {
-    ready,
+    ready, view,
+    turn: (px) => { state.azT -= px * 0.008; },
+    straighten: () => { state.azT = 0; },
     setTime: (u) => { state.uT = u; },
-    setActive: (on) => { if (on && !state.active) { resize(); clock.getDelta(); } if (!on && sound) sound.bed('brush', 0); state.active = on; },
-    snap: (u) => { state.u = state.uT = u; if (state.ready) draw(0); },
+    setActive: (on) => {
+      if (on && !state.active) { asleep = false; resize(); clock.getDelta(); }
+      if (!on && light && state.ready && !asleep) { asleep = true; drawn = false; release(renderer, scene, [paper, shared.uTracks.value]); }
+      if (!on && sound) sound.bed('brush', 0);
+      state.active = on;
+    },
+    snap: (u) => { state.u = state.uT = u; if (state.ready && !asleep) draw(0); },
   };
 }

@@ -1,9 +1,12 @@
 import { createHero } from './hero.js';
 import { createLifecycle } from './lifecycle.js';
 import { createDevCycle } from './devcycle.js';
+import { touchView } from './touch-view.js';
+import { createCommuters, MODES, clock } from './commuters.js';
 import { createTorxa } from './torxa.js';
 import { createSound } from './sound.js';
 import { SONGS, sectionsOf } from './songs.js';
+import { light, small, thumb, lightenImages } from './device.js';
 
 const { gsap, ScrollTrigger, Lenis } = window;
 gsap.registerPlugin(ScrollTrigger);
@@ -12,8 +15,11 @@ document.documentElement.classList.add('js');
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 const isDesktop = () => window.innerWidth > 820;
+// the phone layout of the two animated diagrams (same query in css/style.css)
+const slimCycle = window.matchMedia('(max-width: 900px), (pointer: coarse) and (max-height: 500px)');
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+lightenImages();
 
 /* ------------------------------------------------------------------ */
 /* smooth scroll                                                       */
@@ -284,7 +290,7 @@ function initCursor() {
   const dotY = gsap.quickSetter('.cursor__dot', 'y', 'px');
   const ringX = gsap.quickTo('.cursor__ring', 'x', { duration: 0.45, ease: 'power3' });
   const ringY = gsap.quickTo('.cursor__ring', 'y', { duration: 0.45, ease: 'power3' });
-  const labels = { view: 'VIEW', drag: 'DRAG', zoom: 'ZOOM', copy: 'COPY', scrub: 'MOVE', top: 'UP ↑' };
+  const labels = { view: 'VIEW', drag: 'DRAG', zoom: 'ZOOM', scrub: 'MOVE', top: 'UP ↑' };
   let px = -100, py = -100;
   const evaluate = (t) => {
     // controls and the cube's pieces turn red under the mouse, and the filled disc with a word in it would turn that
@@ -594,12 +600,12 @@ function initOpeners() {
 /* cube menu: the disassembled hero pieces are the works index         */
 /* ------------------------------------------------------------------ */
 function initCubeMenu() {
-  // the index lives in the page as plain links (top piece: about, then one per project);
+  // the index lives in the page as plain links (top piece first);
   // here each label is tied to a piece of the cube
   const root = $('.cube-menu');
   if (!hero) { root.remove(); return; }
   const els = $$('.cm-item', root);
-  els.forEach((el) => el.insertAdjacentHTML('beforeend', `<span class="cm-thumb" style="background-image:url(${el.dataset.preview})"></span>`));
+  els.forEach((el) => el.insertAdjacentHTML('beforeend', `<span class="cm-thumb" style="background-image:url(${thumb(el.dataset.preview)})"></span>`));
   $('.cube-menu__head', root).insertAdjacentHTML('afterend', `<svg class="cube-menu__leads" aria-hidden="true">${els.map((el) => `<polyline/><circle r="2.5"${el.dataset.cat ? ` data-cat="${el.dataset.cat}"` : ''}/>`).join('')}</svg>`);
   const lines = $$('polyline', root);
   const dots = $$('circle', root);
@@ -628,7 +634,7 @@ function initCubeMenu() {
       root.classList.toggle('is-live', on > 0.5);
       document.body.classList.toggle('cube-menu-open', on > 0.3);
       if (on <= 0.01) return;
-      if (!warmed) { warmed = true; els.forEach((el) => { new Image().src = el.dataset.preview; }); }
+      if (!warmed && !light) { warmed = true; els.forEach((el) => { new Image().src = el.dataset.preview; }); }
       if (hov !== last) {
         last = hov;
         if (hov >= 0) sound.cue('point');
@@ -1005,7 +1011,7 @@ function initCycle() {
   const labelsEl = $('.lc-labels', sec);
   const NAMES = ['Preexistence', 'Demolition', 'Rehabilitation', 'New structure', 'Decay'];
 
-  let lc = null, u = 0, stage = -1, labelEls = [];
+  let lc = null, u = 0, stage = -1, labelEls = [], touch = null;
   const setU = (v) => {
     u = Math.max(0, Math.min(4, v));
     if (lc) lc.setTime(u);
@@ -1028,10 +1034,14 @@ function initCycle() {
     }
     bar.setAttribute('aria-valuenow', Math.round(pct));
     bar.setAttribute('aria-valuetext', read.textContent.toLowerCase());
+    // phones have no room beside the bar, so there the title says it
+    const title = event && slimCycle.matches ? read.textContent : NAMES[s];
+    if (titleName.textContent !== title) {
+      titleName.textContent = title;
+      titleNum.textContent = title === NAMES[s] ? String(s + 1).padStart(2, '0') : '05';
+    }
     if (s !== stage) {
       stage = s;
-      titleNum.textContent = String(s + 1).padStart(2, '0');
-      titleName.textContent = NAMES[s];
       stops.forEach((b, k) => b.classList.toggle('is-active', k === s));
     }
   };
@@ -1068,7 +1078,7 @@ function initCycle() {
   // render only while any of it is on screen
   ScrollTrigger.create({
     trigger: sec, start: 'top bottom', end: 'bottom top',
-    onToggle: (s) => { if (lc) lc.setActive(s.isActive); },
+    onToggle: (s) => { if (lc) lc.setActive(s.isActive); if (touch && !s.isActive) touch.leave(); },
   });
   // load the 6 MB of geometry only when the section approaches
   ScrollTrigger.create({
@@ -1078,6 +1088,7 @@ function initCycle() {
       catch (err) { console.warn('life cycle viewer unavailable', err); return; }
       lc.ready.then(({ anchors }) => {
         view.classList.add('is-ready');
+        touch = touchView(view, lc);
         labelEls = anchors.map((a) => {
           const el = document.createElement('div');
           el.className = 'lc-label';
@@ -1089,7 +1100,9 @@ function initCycle() {
         lc.onFrame((t, list) => {
           const on = [];
           list.forEach((a, i) => {
-            const vis = !a.behind && Math.abs(t - a.stage) < 0.3;
+            // zoomed in, a label goes when its place does, instead of waiting at the edge
+            const near = !lc.view.own || (a.x > 0 && a.y > 0 && a.x < labelsEl.clientWidth && a.y < labelsEl.clientHeight);
+            const vis = near && !a.behind && Math.abs(t - a.stage) < 0.3;
             labelEls[i].classList.toggle('is-on', vis);
             if (vis) on.push({ i, x: a.x, y: a.y });
             else labelEls[i].style.transform = `translate(${a.x}px, ${a.y}px)`;
@@ -1108,9 +1121,9 @@ function initCycle() {
             }
           }
           // keep circle and text inside the view
-          const W = labelsEl.clientWidth, H = labelsEl.clientHeight, mx = isDesktop() ? 90 : 64;
+          const W = labelsEl.clientWidth, H = labelsEl.clientHeight, mx = isDesktop() ? 90 : 84, left = slimCycle.matches ? mx + 30 : mx;
           on.forEach((o) => {
-            o.x = Math.max(mx, Math.min(W - mx, o.x));
+            o.x = Math.max(left, Math.min(W - mx, o.x));
             o.y = Math.max(40, Math.min(H - 60, o.y));
             labelEls[o.i].style.transform = `translate(${o.x}px, ${o.y}px)`;
           });
@@ -1210,7 +1223,7 @@ function initDevCycle() {
     rail.insertBefore(tick, handle);
   });
 
-  let dc = null, p = 0, step = -1;
+  let dc = null, p = 0, step = -1, touch = null;
   const setP = (to) => {
     p = Math.max(0, Math.min(1, to));
     const v = vOf(p), pct = p * 100;
@@ -1243,13 +1256,14 @@ function initDevCycle() {
     trigger: sec, pin: $('.cycle__pin', sec), start: 'top top', end: '+=' + Math.round(85 * SUM) + '%', scrub: true,
     onUpdate: (s) => setP(s.progress),
   });
-  ScrollTrigger.create({ trigger: sec, start: 'top bottom', end: 'bottom top', onToggle: (s) => { if (dc) dc.setActive(s.isActive); } });
+  ScrollTrigger.create({ trigger: sec, start: 'top bottom', end: 'bottom top', onToggle: (s) => { if (dc) dc.setActive(s.isActive); if (touch && !s.isActive) touch.leave(); } });
   ScrollTrigger.create({
     trigger: sec, start: 'top 300%', once: true,
     onEnter: () => {
       try { dc = createDevCycle(canvas, { mobile: !isDesktop(), sound }); } catch (err) { still(err); return; }
       dc.ready.then(() => {
         view.classList.add('is-ready');
+        touch = touchView(view, dc);
         dc.setTime(uOf(vOf(p)));
         const r = sec.getBoundingClientRect();
         dc.setActive(r.top < window.innerHeight && r.bottom > 0);
@@ -1278,6 +1292,161 @@ function initDevCycle() {
 }
 
 /* ------------------------------------------------------------------ */
+/* commuter simulation (Design Studio V)                               */
+/* ------------------------------------------------------------------ */
+function initCommuters() {
+  const sec = $('[data-commute]');
+  if (!sec) return;
+  const box = $('.commute__box', sec), view = $('.commute__view', sec), track = $('.commute__track', sec), hand = $('.commute__hand', sec), tip = $('.commute__tip', sec);
+  const playBtn = $('.commute__play', sec), speedBtn = $('.commute__speed', sec), fullBtn = $('.commute__full', sec), time = $('.commute__clock', sec);
+  const out = Object.fromEntries($$('[data-n]', sec).map((el) => [el.dataset.n, el]));
+  const num = (n) => n.toLocaleString('en-US');
+  const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+  let sim = null, full = false, near = false, series = null;
+
+  const modes = MODES.map(([name, colour], g) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('aria-pressed', 'true');
+    b.innerHTML = `<i style="background:${colour}"></i>${name} <em>0</em>`;
+    b.addEventListener('click', () => { if (sim) b.setAttribute('aria-pressed', sim.toggle(g)); });
+    $('.commute__modes', sec).append(b);
+    return $('em', b);
+  });
+
+  $('.commute__modes', sec).insertAdjacentHTML('beforeend', '<span class="commute__key"><i class="is-stop"></i>Bus stop</span><span class="commute__key"><i class="is-quarter"></i>Egyetemváros</span>');
+
+  const onFrame = ({ t, count, home, uni, o, coming, came }) => {
+    const c = clock(t);
+    hand.style.left = (t / 864) + '%';
+    count.forEach((n, g) => set(modes[g], num(n)));
+    set(out.way, num(count.reduce((a, b) => a + b, 0))); set(out.uni, num(uni)); set(out.home, num(home)); set(out.o, num(o)); set(out.coming, num(coming)); set(out.came, num(came));
+    if (time.textContent !== c) {
+      time.textContent = c;
+      track.setAttribute('aria-valuenow', Math.floor(t / 60));
+      track.setAttribute('aria-valuetext', c);
+    }
+  };
+  // the day as a graph behind the handle: everyone on the way, one layer for each way of travelling
+  const graph = (s) => {
+    series = s;
+    const n = s[0].length, low = new Array(n).fill(0), total = low.map((_, k) => s.reduce((a, m) => a + m[k], 0)), max = Math.max(...total) * 1.04;
+    $('svg', track).innerHTML = s.map((m, g) => {
+      const under = low.map((v, k) => `${k} ${(100 - v / max * 100).toFixed(1)}`).reverse();
+      m.forEach((v, k) => { low[k] += v; });
+      return `<path fill="${MODES[g][1]}" d="M${low.map((v, k) => `${k} ${(100 - v / max * 100).toFixed(1)}`).join('L')}L${under.join('L')}Z"/>`;
+    }).join('');
+  };
+  const play = (v) => {
+    sim.play(v);
+    playBtn.classList.toggle('is-paused', !v);
+    playBtn.setAttribute('aria-label', v ? 'Pause' : 'Play');
+  };
+  const active = () => { if (sim) sim.setActive(near || full); };
+
+  ScrollTrigger.create({ trigger: view, start: 'top bottom', end: 'bottom top', onToggle: (s) => { near = s.isActive; active(); } });
+  ScrollTrigger.create({
+    trigger: sec, start: 'top 250%', once: true,
+    onEnter: () => {
+      sim = createCommuters(view, { onFrame, still: reduced });
+      playBtn.classList.toggle('is-paused', reduced);
+      if (reduced) playBtn.setAttribute('aria-label', 'Play');
+      sim.ready.then((s) => { graph(s); view.classList.add('is-ready'); active(); })
+        .catch((err) => { console.warn('commuter simulation', err); sim = null; $('.lc-loading', view).textContent = 'THE SIMULATION COULD NOT BE LOADED'; });
+    },
+  });
+
+  playBtn.addEventListener('click', () => { if (sim) play(!sim.playing); });
+  const SPEEDS = [[1, 240], [4, 960], [0.25, 60]];   // simulated seconds a second
+  let speed = 0;
+  speedBtn.addEventListener('click', () => {
+    if (!sim) return;
+    speed = (speed + 1) % SPEEDS.length;
+    sim.setSpeed(SPEEDS[speed][1]);
+    speedBtn.textContent = SPEEDS[speed][0] + '×';
+    speedBtn.setAttribute('aria-label', `Speed: ${speedBtn.textContent}`);
+  });
+  const views = $$('[data-view]', sec);
+  const mark = (name) => views.forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === name));
+  views.forEach((b) => b.addEventListener('click', () => { if (sim) { sim.go(b.dataset.view); mark(b.dataset.view); } }));
+  $$('[data-zoom]', sec).forEach((b) => b.addEventListener('click', () => { if (sim) { sim.zoom(+b.dataset.zoom); mark(''); } }));
+
+  // time: drag, tap or arrow keys; the mouse alone reads the graph
+  const timeAt = (e) => { const r = track.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * 86400; };
+  let scrub = false;
+  track.addEventListener('pointerdown', (e) => { if (!sim) return; scrub = true; track.setPointerCapture(e.pointerId); tip.hidden = true; sim.setTime(timeAt(e)); });
+  track.addEventListener('pointermove', (e) => {
+    if (!sim) return;
+    if (scrub) { sim.setTime(timeAt(e)); return; }
+    if (e.pointerType !== 'mouse' || !series) return;
+    const t = timeAt(e), k = Math.round(t / 300);
+    tip.hidden = false;
+    tip.textContent = `${clock(k * 300)} · ${num(series.reduce((a, m) => a + m[k], 0))} on the way`;
+    tip.style.left = Math.max(12, Math.min(88, t / 864)) + '%';
+  });
+  ['pointerup', 'pointercancel'].forEach((n) => track.addEventListener(n, () => { scrub = false; }));
+  track.addEventListener('pointerleave', () => { tip.hidden = true; });
+  track.addEventListener('keydown', (e) => {
+    const d = { ArrowRight: 300, ArrowUp: 300, ArrowLeft: -300, ArrowDown: -300, PageUp: 3600, PageDown: -3600 }[e.key];
+    if (!sim || (!d && e.key !== 'Home' && e.key !== 'End')) return;
+    e.preventDefault();
+    sim.setTime(d ? sim.time + d : e.key === 'Home' ? 0 : 86400);
+  });
+
+  // the mouse drags the map; a finger scrolls the page past it, and moves the map once it is full screen
+  const fingers = new Map();
+  view.addEventListener('pointerdown', (e) => {
+    if (!sim || e.target.closest('button') || (!full && e.pointerType !== 'mouse')) return;
+    fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    view.setPointerCapture(e.pointerId);
+  });
+  view.addEventListener('pointermove', (e) => {
+    const was = fingers.get(e.pointerId);
+    if (!was || !sim) return;
+    const other = [...fingers].find(([id]) => id !== e.pointerId);
+    const n = fingers.size > 1 ? 2 : 1;
+    sim.pan((e.clientX - was[0]) / n, (e.clientY - was[1]) / n);
+    if (other) {
+      const [ox, oy] = other[1], r = view.getBoundingClientRect();
+      const d0 = Math.hypot(was[0] - ox, was[1] - oy), d1 = Math.hypot(e.clientX - ox, e.clientY - oy);
+      if (d0 > 10 && d1 > 10) sim.zoom(d1 / d0, (e.clientX + ox) / 2 - r.left, (e.clientY + oy) / 2 - r.top);
+    }
+    fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    mark('');
+  });
+  ['pointerup', 'pointercancel'].forEach((n) => view.addEventListener(n, (e) => fingers.delete(e.pointerId)));
+  view.addEventListener('wheel', (e) => {
+    if (!full || !sim) return;               // on the page the wheel scrolls
+    e.preventDefault();
+    const r = view.getBoundingClientRect();
+    sim.zoom(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+    mark('');
+  }, { passive: false });
+
+  // full screen: the whole box moves to the end of the page, over everything, and back to its place
+  const hole = document.createElement('div');
+  const open = (v) => {
+    if (v === full) return;
+    full = v;
+    fingers.clear();
+    if (v) { hole.style.height = box.offsetHeight + 'px'; box.replaceWith(hole); document.body.append(box); lenis.stop(); } else { hole.replaceWith(box); lenis.start(); }
+    box.classList.toggle('is-full', v);
+    if (v) { box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Commuter simulation'); } else ['role', 'aria-modal', 'aria-label'].forEach((a) => box.removeAttribute(a));
+    fullBtn.textContent = v ? 'CLOSE' : 'FULL SCREEN';
+    fullBtn.focus({ preventScroll: true });
+    active();
+  };
+  fullBtn.addEventListener('click', () => open(!full));
+  window.addEventListener('keydown', (e) => {
+    if (!full) return;
+    if (e.key === 'Escape') { open(false); return; }
+    if (e.key !== 'Tab') return;             // the focus stays inside
+    const all = $$('button, [tabindex="0"]', box), i = all.indexOf(document.activeElement);
+    if (e.shiftKey ? i <= 0 : i === all.length - 1) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0].focus(); }
+  });
+}
+
+/* ------------------------------------------------------------------ */
 /* programme list (Design Studio IV)                                   */
 /* ------------------------------------------------------------------ */
 function initProgram() {
@@ -1288,7 +1457,8 @@ function initProgram() {
       if (b.classList.contains('is-active')) return;
       btns.forEach((x) => x.classList.toggle('is-active', x === b));
       const img = document.createElement('img');
-      img.src = b.dataset.img;
+      img.src = small(b.dataset.img);
+      if (light) img.dataset.full = b.dataset.img;
       img.alt = b.querySelector('.prog__t').textContent;
       if (b.hasAttribute('data-crop')) { img.setAttribute('data-crop', ''); img.style.cssText = b.style.cssText; }
       Object.assign(img.style, { position: 'absolute', inset: '0' });
@@ -1543,30 +1713,9 @@ function initDetails() {
 }
 
 /* ------------------------------------------------------------------ */
-/* contact copy                                                        */
+/* contact                                                             */
 /* ------------------------------------------------------------------ */
 function initContact() {
-  const toast = $('.toast');
-  const say = (msg) => {
-    toast.textContent = msg;
-    toast.classList.add('is-on');
-    setTimeout(() => toast.classList.remove('is-on'), 2600);
-  };
-  // mailto: is unreliable in embedded viewers, so copy (or select) the address instead
-  $$('[data-copy]').forEach((a) => a.addEventListener('click', (e) => {
-    e.preventDefault();
-    const selectIt = () => {
-      const r = document.createRange();
-      r.selectNodeContents(a);
-      const sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(r);
-      say('EMAIL SELECTED · PRESS CTRL/CMD + C');
-    };
-    try {
-      navigator.clipboard.writeText(a.dataset.copy).then(() => say('EMAIL COPIED TO CLIPBOARD'), selectIt);
-    } catch { selectIt(); }
-  }));
   gsap.from('.contact__mail', { yPercent: 60, opacity: 0, duration: 1.4, ease: 'expo.out', scrollTrigger: { trigger: '.contact', start: 'top 40%', once: true } });
 }
 
@@ -1924,6 +2073,7 @@ document.fonts.ready.then(() => {
   initRails();
   initStepper();
   initHScroll();
+  initCommuters();
   initDevCycle();
   initCycle();
   initProgram();

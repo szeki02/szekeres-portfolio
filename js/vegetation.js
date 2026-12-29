@@ -559,6 +559,20 @@ float vegGrowth() {
   return s;
 }
 `;
+// on a phone the model stands so far off that the finest level of these pictures is never reached: leaving it out saves
+// three quarters of their memory
+export function halve(tex, size = 256) {
+  const im = tex.image, k = size / Math.max(im.width, im.height);
+  if (k >= 1) return;
+  const c = document.createElement('canvas');
+  c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+  const g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(im, 0, 0, c.width, c.height);
+  tex.image = c;
+  tex.needsUpdate = true;
+}
+
 function injectVeg(mat, uniforms, amp) {
   const uAmp = { value: amp };
   mat.onBeforeCompile = (shader) => {
@@ -788,7 +802,7 @@ export function buildVegetation({ scene, uniforms, tracks, mats, chunks, focus, 
     // Twinmotion textures (Unreal uvs: top-left origin, DirectX normal maps)
     const tl = new THREE.TextureLoader();
     const tmTex = (f, srgb) => {
-      const t = tl.load('assets/img/' + f);
+      const t = tl.load('assets/img/' + f, (tex) => { if (mobile && /bark/.test(f)) halve(tex); });
       t.flipY = false;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = 8;

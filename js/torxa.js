@@ -1,7 +1,7 @@
 // TORXA: the live pieces of the section, brought over from the project's own page.
 //   lava        the title screen: dithered wax that follows the pointer
 //   simulation  movement, trace, form (torxa-sim.js)
-//   catalogue   the 31 prototypes, with a full-screen inspector
+//   catalogue   the 31 prototypes as a family tree, with a full-screen inspector
 //   freeze      the final sleeve, molten to solid on scroll
 //   maker       the Houdini modifier stack on sliders (torxa-maker.js)
 //   turntable   the finished object, photographed through one turn (needs no WebGL)
@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createSimulation } from './torxa-sim.js';
 import { createMaker } from './torxa-maker.js';
+import { light } from './device.js';
 
 const MODELS = 'assets/torxa/';
 const FULL_H = 990, MID_Y = 425; // common framing for every sleeve, in mm
@@ -18,11 +19,34 @@ const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const pad = (n, l = 2) => String(n).padStart(l, '0');
 
-const FAMILIES = [
-  ['0', 'Original + size'], ['1', 'Helix twist'], ['2', 'Molten drip'], ['3', 'Voronoi perforation'],
-  ['4', 'Contour louvres'], ['5', 'Lattice cage'], ['6', 'Swirls + gaps'], ['e', 'Exported meshes'],
+// The family tree. `logic` is the kind of change, `old` the first sleeve of a family (its other members come from it;
+// without one they come straight from the original), `kids` its variations in the order they stand, `cols` side by side.
+const ROOT = 'e1';
+const TREE = [
+  { logic: 'Size', fams: [{ id: '0', name: 'Original + size', cols: 1, kids: ['0a', '0b'] }] },
+  { logic: 'Skeletal', fams: [
+    { id: '5', name: 'Lattice cage', cols: 1, kids: ['5a', '5b'] },
+    { id: '4', name: 'Contour louvres', cols: 2, kids: ['4a', '4b', '4c'] },
+  ] },
+  { logic: 'Melt', fams: [{ id: '2', name: 'Molten drip', cols: 2, old: 'e3', kids: ['2a', '2b', '2c', '2d'] }] },
+  { logic: 'Deconstructive', fams: [
+    { id: '3', name: 'Voronoi perforation', cols: 2, kids: ['3a', '3c', '3d', '3b'] },
+    { id: '6', name: 'Swirls + gaps', cols: 3, old: 'e4', twin: '6a', kids: ['6g', '6b', '6d', '6f', '6e', '6c', '6h', '6i'] },
+  ] },
+  { logic: 'Torsion', fams: [{ id: '1', name: 'Helix twist', cols: 2, old: 'e2', kids: ['1a', '1b', '1c'] }] },
 ];
-// [code, name, width, depth, height in mm]; the first character of the code is the family
+const FAMS = TREE.flatMap((l) => l.fams);
+// sleeves that also take a move from another family: [sleeve, taken from, what]
+const CROSS = [['6d', '1a', 'helix twist'], ['6g', '3b', 'perforation'], ['final', 'e2', 'helix twist']];
+const familyOf = (code) => FAMS.find((f) => f.old === code || f.twin === code || f.kids.includes(code));
+const parentOf = (code) => {
+  if (code === ROOT) return null;
+  if (code === 'final') return '6i';
+  const f = familyOf(code);
+  return code === f.old || code === f.twin || !f.old ? ROOT : f.old;
+};
+const childrenOf = (code) => SLEEVES.map((s) => s[0]).filter((c) => parentOf(c) === code);
+// [code, name, width, depth, height in mm]; in the order the inspector steps through them
 const SLEEVES = [
   ['0a', 'Wider + shorter', 211, 202, 663], ['0b', 'Slimmer + taller', 154, 147, 844],
   ['1a', 'Gentle twist', 179, 174, 753], ['1b', 'Corkscrew crown', 203, 211, 754], ['1c', 'Pinched, reverse twist', 179, 170, 753],
@@ -33,7 +57,12 @@ const SLEEVES = [
   ['6a', 'Current settings', 177, 170, 756], ['6b', 'Calm surface', 177, 169, 753], ['6c', 'Deep swirls', 188, 187, 765], ['6d', 'Twisted swirls', 180, 173, 756],
   ['6e', 'Turbulent flow', 177, 173, 756], ['6f', 'Slotted', 178, 173, 757], ['6g', 'Perforated', 178, 173, 758], ['6h', 'Thin wall', 177, 166, 751], ['6i', 'Combined', 185, 179, 757],
   ['e1', 'Original', 182, 175, 754], ['e2', 'Helix twist', 198, 185, 754], ['e3', 'Molten drip', 180, 173, 757], ['e4', 'Edited original', 177, 170, 756],
+  ['final', 'The final sleeve', 185, 171, 649],
 ];
+const sleeveAt = (code) => SLEEVES.findIndex((s) => s[0] === code);
+const label = (code) => (code === 'final' ? 'Final' : code.toUpperCase());
+// the final sleeve exists in one detail only, and the sections below use the same model
+const modelName = (code, detail) => (code === 'final' ? 'hi/final' : `${detail}/${code}`);
 
 /* ---------- shaders ---------- */
 const SLEEVE_VS = `uniform float amp; uniform float time; varying vec3 vN; varying vec3 vV;
@@ -107,9 +136,9 @@ const floorRing = (inner, outer) => {
   return ring;
 };
 // camera distance at which every sleeve fits the frame
-const fitDistance = (cam, aspect, k = 1) => {
+const fitDistance = (cam, aspect, k = 1, half = 170) => {
   const v = THREE.MathUtils.degToRad(cam.fov) / 2, h = Math.atan(Math.tan(v) * aspect);
-  return Math.max(FULL_H / 2 / Math.tan(v), 170 / Math.tan(h)) * k;
+  return Math.max(FULL_H / 2 / Math.tan(v), half / Math.tan(h)) * k;
 };
 
 /* ---------- models: u32 [vertices, triangles], f32 [min xyz, size xyz], u16 xyz, u16 triangles ---------- */
@@ -139,7 +168,7 @@ function loadModel(name) {
 function createStage(ticker) {
   const views = [];
   let renderer = null, bw = 0, bh = 0, solo = null, prev = performance.now();
-  const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = () => Math.min(window.devicePixelRatio || 1, light ? 1.5 : 2);
 
   const paint = (view, now, dt) => {
     const c = view.canvas, w = Math.round(c.clientWidth * (view.scale || dpr())), h = Math.round(c.clientHeight * (view.scale || dpr()));
@@ -161,17 +190,28 @@ function createStage(ticker) {
     g.drawImage(renderer.domElement, 0, bh - h, w, h, 0, 0, w, h);
   };
 
+  // Every picture is copied from the shared canvas to the page, and Safari copies that canvas whole. On a phone it is
+  // therefore only as large as what is on screen needs, and next to nothing while none of it is
+  const fit = () => {
+    const seen = solo ? [solo] : views.filter((v) => v.seen && (!v.ready || v.ready()));
+    const w = Math.max(1, ...seen.map((v) => Math.round(v.canvas.clientWidth * (v.scale || dpr()))));
+    const h = Math.max(1, ...seen.map((v) => Math.round(v.canvas.clientHeight * (v.scale || dpr()))));
+    if (w !== bw || h !== bh) { bw = w; bh = h; renderer.setSize(w, h, false); }
+  };
+
   let failed = false;
   ticker.add(() => {
     const now = performance.now(), dt = Math.min(64, now - prev);
     prev = now;
     if (failed || document.hidden) return;
     try {
+      if (light && renderer) fit();
       if (solo) { paint(solo, now, dt); return; }
       for (const v of views) {
         if (!v.seen || (v.ready && !v.ready())) continue;
         v.wait = (v.wait || 0) + dt;
-        if (v.every && v.wait < v.every && !v.eager) continue;
+        const every = v.every || (light ? 30 : 0);   // thirty pictures a second are enough for a phone
+        if (every && v.wait < every && !v.eager) continue;
         paint(v, now, v.wait);
         v.wait = 0;
       }
@@ -307,7 +347,20 @@ function initFreeze(sec, stage, reduced) {
 }
 
 /* ---------- inspector ---------- */
-function createInspector(stage, { reduced, lenis, listed }) {
+// the relatives of a sleeve, as [relation, codes]
+function kin(code) {
+  const fam = familyOf(code), parent = parentOf(code), rows = [];
+  if (parent) rows.push(['comes from', [parent]]);
+  const taken = CROSS.filter((c) => c[0] === code).map((c) => c[1]);
+  if (taken.length) rows.push(['also takes from', taken]);
+  if (fam && fam.twin && (code === fam.old || code === fam.twin)) rows.push(['same form as', [code === fam.old ? fam.twin : fam.old]]);
+  if (fam && fam.kids.includes(code)) rows.push(['siblings', fam.kids.filter((c) => c !== code)]);
+  const led = code === ROOT ? FAMS.map((f) => f.old || f.kids[0]) : [...childrenOf(code), ...CROSS.filter((c) => c[1] === code).map((c) => c[0])];
+  if (led.length) rows.push([code === ROOT ? 'first of each family' : 'leads to', led]);
+  return rows;
+}
+
+function createInspector(stage, { reduced, lenis }) {
   const root = document.createElement('div');
   root.className = 'tx-view';
   root.setAttribute('role', 'dialog');
@@ -322,6 +375,7 @@ function createInspector(stage, { reduced, lenis, listed }) {
       <h3 id="tx-view-name"></h3>
       <p class="tx-view__family"></p>
       <dl></dl>
+      <div class="tx-view__kin"></div>
       <div class="tx-view__row" role="group" aria-label="Shading"><button type="button" class="tx-btn" data-mode="0" aria-pressed="true">colour</button><button type="button" class="tx-btn" data-mode="1" aria-pressed="false">clay</button><button type="button" class="tx-btn" data-mode="2" aria-pressed="false">wire</button></div>
       <div class="tx-view__row"><button type="button" class="tx-btn" data-act="spin">auto-rotate</button><button type="button" class="tx-btn" data-act="reset">reset view</button></div>
       <p class="tx-view__hint">Drag to orbit, scroll or pinch to zoom, right-drag to pan. Arrow keys step through the sleeves, Esc closes.</p>
@@ -361,15 +415,17 @@ function createInspector(stage, { reduced, lenis, listed }) {
   const show = (i) => {
     index = i;
     const [code, name, width, depth, height] = SLEEVES[i];
-    $('.tx-view__code').textContent = code.toUpperCase();
+    $('.tx-view__code').textContent = label(code);
     $('h3').textContent = name;
-    $('.tx-view__family').textContent = FAMILIES.find((f) => f[0] === code[0])[1];
+    const fam = familyOf(code);
+    $('.tx-view__family').textContent = fam ? fam.name : code === ROOT ? 'Where every branch starts' : 'Where two branches meet';
+    $('.tx-view__kin').innerHTML = kin(code).map(([what, codes]) => `<p><span>${what}</span>${codes.map((c) => `<button type="button" class="tx-btn" data-go="${c}" aria-label="${label(c)}, ${SLEEVES[sleeveAt(c)][1]}">${label(c)}</button>`).join('')}</p>`).join('');
     $('dl').innerHTML = `<dt>Width</dt><dd>${width} mm</dd><dt>Depth</dt><dd>${depth} mm</dd><dt>Height</dt><dd>${height} mm</dd>`;
     setMesh(null);
     note.textContent = 'Loading the model…';
     const current = (g) => { if (index !== i) return false; setMesh(g); return true; };
-    loadModel(`lo/${code}`)
-      .then((g) => { if (current(g)) note.textContent = 'Loading full detail…'; return loadModel(`hi/${code}`); })
+    loadModel(modelName(code, 'lo'))
+      .then((g) => { if (current(g)) note.textContent = 'Loading full detail…'; return loadModel(modelName(code, 'hi')); })
       .then((g) => { if (current(g)) note.textContent = ''; })
       .catch(() => { if (index === i) note.textContent = mesh ? 'Showing the preview model' : 'The model could not be loaded'; });
   };
@@ -392,11 +448,14 @@ function createInspector(stage, { reduced, lenis, listed }) {
     index = -1;
     if (lastFocus) lastFocus.focus({ preventScroll: true });
   };
-  const step = (dir) => { const l = listed(); show(l[(l.indexOf(index) + dir + l.length) % l.length]); };
+  const step = (dir) => show((index + dir + SLEEVES.length) % SLEEVES.length);
   root.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.mode) {
+    if (b.dataset.go) {
+      show(sleeveAt(b.dataset.go));
+      closeBtn.focus({ preventScroll: true }); // the pressed button has gone with the old list
+    } else if (b.dataset.mode) {
       mode = +b.dataset.mode;
       modes.forEach((m) => m.setAttribute('aria-pressed', m === b));
       if (mesh) mesh.material = mats[mode];
@@ -420,62 +479,166 @@ function createInspector(stage, { reduced, lenis, listed }) {
   return { open };
 }
 
-/* ---------- catalogue ---------- */
-function initCatalogue(box, stage, { reduced, lenis, onLayout }) {
-  const chips = box.querySelector('.tx-cat__chips'), grid = box.querySelector('.tx-cat__grid');
-  chips.innerHTML = `<button type="button" data-f="" aria-pressed="true">All <span>${SLEEVES.length}</span></button>`
-    + FAMILIES.map(([f, name]) => `<button type="button" data-f="${f}" aria-pressed="false">${name} <span>${SLEEVES.filter((s) => s[0][0] === f).length}</span></button>`).join('');
-  grid.innerHTML = SLEEVES.map(([code, name, w, d, h], i) => `<article class="tx-card" data-i="${i}">
-    <div class="tx-card__stage"><canvas data-cursor="drag"></canvas></div>
-    <button type="button" aria-label="Inspect ${code.toUpperCase()}, ${name}, in 3D"><span class="px">${code}</span><b>${name}</b><small>${w} × ${d} × ${h} mm</small></button>
-  </article>`).join('');
-  const cards = [...grid.children];
-  let family = '';
-  const listed = () => SLEEVES.map((_, i) => i).filter((i) => !family || SLEEVES[i][0][0] === family);
-  const inspector = createInspector(stage, { reduced, lenis, listed });
-  chips.addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    family = b.dataset.f;
-    [...chips.children].forEach((c) => c.setAttribute('aria-pressed', c === b));
-    cards.forEach((c, i) => { c.hidden = !!family && SLEEVES[i][0][0] !== family; });
-    grid.scrollLeft = 0;
-    onLayout();
-  });
+/* ---------- catalogue: the family tree ---------- */
+function initCatalogue(box, stage, { reduced, lenis }) {
+  const tree = box.querySelector('.tx-tree');
+  const card = (code) => {
+    const [, name] = SLEEVES[sleeveAt(code)], taken = CROSS.find((c) => c[0] === code), from = parentOf(code);
+    return `<article class="tx-card" data-code="${code}">
+      <div class="tx-card__stage"><canvas data-cursor="drag"></canvas></div>
+      <button type="button" aria-label="Inspect ${label(code)}, ${name}, in 3D${from ? `. Comes from ${label(from)}` : ''}${taken ? `, with ${taken[2]} from ${label(taken[1])}` : ''}"><span class="px">${label(code)}</span><b>${name}</b>${taken ? `<small>+ ${taken[2]}</small>` : ''}</button>
+    </article>`;
+  };
+  const family = (f) => `<section class="tx-fam" data-fam="${f.id}" style="--cols: ${f.cols}">
+      <h4>${f.name}</h4>
+      ${f.old ? `<div class="tx-fam__old">${card(f.old)}${f.twin ? card(f.twin) : ''}</div>` : ''}
+      <div class="tx-fam__kids">${f.kids.map(card).join('')}</div>
+    </section>`;
+  tree.innerHTML = `<svg aria-hidden="true"></svg>
+    <div class="tx-tree__root">${card(ROOT)}</div>
+    <div class="tx-tree__rows">${TREE.map((l, i) => `<div class="tx-logic"><p class="tx-logic__name px">${l.logic}</p><div class="tx-logic__fams">${l.fams.map(family).join('')}</div>${i === TREE.length - 1 ? `<div class="tx-tree__final">${card('final')}</div>` : ''}</div>`).join('')}</div>`;
+  const cards = new Map([...tree.querySelectorAll('.tx-card')].map((c) => [c.dataset.code, c]));
+  const inspector = createInspector(stage, { reduced, lenis });
+  drawBranches(tree, cards);
 
-  const cam = new THREE.PerspectiveCamera(26, 1, 10, 10000), scene = new THREE.Scene(), mat = sleeveMaterial(0);
-  cards.forEach((card, i) => {
-    const canvas = card.querySelector('canvas'), turn = newTurn(i * 0.7, 0.12);
-    let mesh = null, hover = false, boost = 0, down = null;
+  // all of them turn together and show the same side, so that relatives can be compared; four models and the final one
+  // were saved a tenth of a turn away from the rest
+  const facing = (code) => (['e1', 'e2', 'e3', '6i', 'final'].includes(code) ? 0 : -0.58);
+  const cam = new THREE.PerspectiveCamera(26, 1, 10, 10000), scene = new THREE.Scene(), mat = sleeveMaterial(0), LOOK_Y = 415;
+  [...cards].forEach(([code, el], i) => {
+    const canvas = el.querySelector('canvas'), turn = newTurn(0, 0.12), name = modelName(code, 'lo');
+    let mesh = null, hover = false, boost = 0, down = null, close = false;
+    const open = () => inspector.open(sleeveAt(code));
     dragToTurn(canvas, turn, { min: -0.5, max: 0.9, touch: false });
-    card.addEventListener('pointerenter', (e) => { hover = e.pointerType === 'mouse'; });
-    card.addEventListener('pointerleave', () => { hover = false; });
+    el.addEventListener('pointerenter', (e) => { hover = e.pointerType === 'mouse'; });
+    el.addEventListener('pointerleave', () => { hover = false; });
     // a click opens the inspector, a drag turns the model
     canvas.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
-    canvas.addEventListener('click', (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) inspector.open(i); });
-    card.querySelector('button').addEventListener('click', () => inspector.open(i));
+    canvas.addEventListener('click', (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) open(); });
+    el.querySelector('button').addEventListener('click', open);
+    const load = () => loadModel(name)
+      .then((g) => { if (close && !mesh) { mesh = new THREE.Mesh(g, mat); el.classList.add('is-ready'); } })
+      .catch((err) => console.warn(err));
+    // models load as they come near; a phone also lets go of them again (the final one is shared with the sections below)
+    new IntersectionObserver(([e]) => {
+      close = e.isIntersecting;
+      if (close) load();
+      else if (light && mesh && code !== 'final') {
+        mesh.geometry.dispose();
+        mesh = null;
+        models.delete(name);
+        el.classList.remove('is-ready');
+      }
+    }, { rootMargin: light ? '50% 0px' : '80% 0px' }).observe(canvas);
     stage.add({
-      canvas, every: 30,
+      canvas, every: light ? 66 : 45, wait: i * 4, // many small ones at once: fewer pictures each, and not all together
       get eager() { return turn.held || hover; },
-      near: () => loadModel(`lo/${SLEEVES[i][0]}`)
-        .then((g) => { mesh = new THREE.Mesh(g, mat); card.classList.add('is-ready'); })
-        .catch((err) => console.warn(err)),
       ready: () => !!mesh,
       draw(renderer, w, h, now, dt) {
         boost += ((hover ? 1 : 0) - boost) * 0.08;
-        if (!reduced && resting(turn, now)) turn.yaw += dt * (0.00035 + boost * 0.0015);
+        if (resting(turn, now)) turn.yaw = Math.atan2(Math.sin(turn.yaw), Math.cos(turn.yaw)) * Math.exp(-dt / 600); // back in step after a drag
         cam.aspect = w / h;
         cam.updateProjectionMatrix();
-        const d = fitDistance(cam, cam.aspect, 1 - boost * 0.06);
-        cam.position.set(0, MID_Y + Math.sin(turn.pitch) * d, Math.cos(turn.pitch) * d);
-        cam.lookAt(0, MID_Y, 0);
-        mesh.rotation.y = turn.yaw;
+        const d = fitDistance(cam, cam.aspect, 0.935 - boost * 0.03, 140);
+        cam.position.set(0, LOOK_Y + Math.sin(turn.pitch) * d, Math.cos(turn.pitch) * d);
+        cam.lookAt(0, LOOK_Y, 0);
+        mesh.rotation.y = facing(code) + turn.yaw + (reduced ? 0 : now * 0.00035);
         scene.add(mesh);
         renderer.render(scene, cam);
         scene.remove(mesh);
       },
     });
   });
+}
+
+// The branches are drawn over the measured places of the sleeves, in two arrangements: growing down on a wide
+// screen, and along a trunk at the left edge on a narrow one.
+function drawBranches(tree, cards) {
+  const svg = tree.querySelector('svg'), wide = window.matchMedia('(min-width: 1101px)');
+  let edges = [];
+  const draw = () => {
+    const o = tree.getBoundingClientRect();
+    if (!o.width) return;
+    const at = (el) => {
+      const r = el.getBoundingClientRect(), x = r.left - o.left, y = r.top - o.top;
+      return { l: x, r: x + r.width, t: y, b: y + r.height, x: x + r.width / 2, y: y + r.height / 2 };
+    };
+    const place = (code) => { const a = at(cards.get(code)), s = at(cards.get(code).firstElementChild); return { ...a, y: s.y }; };
+    const LIFT = 11; // how far above a row its bar runs
+    edges = [];
+    const add = (to, d, kind = '') => edges.push({ to, d, kind });
+    const root = place(ROOT);
+    let final = '';
+
+    tree.querySelectorAll('.tx-logic').forEach((node, i) => {
+      const name = at(node.querySelector('.tx-logic__name'));
+      TREE[i].fams.forEach((f) => {
+        const sec = tree.querySelector(`[data-fam="${f.id}"]`), s = at(sec), head = at(sec.querySelector('h4'));
+        const kids = f.kids.map((code) => [code, place(code)]);
+        const first = f.old ? place(f.old) : kids[0][1];
+        if (wide.matches) {
+          const bus = name.t - 22, side = s.l - 9;
+          const down = `M${root.x} ${root.b + 6}V${bus}H${name.x}V${name.t - 6}M${name.x} ${name.b + 6}V${head.t - 16}H${head.x}V${head.t - 6}M${head.x} ${head.b + 6}`;
+          // from a point above the rows to a sleeve: straight to the first row, by the side of the family to the later ones
+          const reach = (k, x, row) => (k.t < row + 4 ? `V${k.t - LIFT}H${k.x}V${k.t - 3}` : `V${row - LIFT}H${side}V${k.t - LIFT}H${k.x}V${k.t - 3}`);
+          if (f.old) add(f.old, `${down}V${first.t - LIFT}H${first.x}V${first.t - 3}`);
+          const start = f.old ? `M${first.x} ${first.b + 6}` : down;
+          kids.forEach(([code, k]) => add(code, start + reach(k, first.x, kids[0][1].t)));
+          if (f.twin) { const t = place(f.twin); add(f.twin, `M${first.r - 6} ${first.y - 2.5}H${t.l + 6}M${first.r - 6} ${first.y + 2.5}H${t.l + 6}`, 'twin'); }
+          if (f.id === '1') { const e = place('final'); final = `${start}V${kids[0][1].t - LIFT}H${side}V${e.t - LIFT}H${e.x}V${e.t - 3}`; }
+        } else {
+          const trunk = 4, down = `M${root.l} ${root.y}H${trunk}V${first.t - LIFT}`;
+          if (f.old) {
+            const side = first.r + (kids[0][1].l - first.r) / 2;
+            add(f.old, `${down}H${first.x}V${first.t - 3}`);
+            kids.forEach(([code, k]) => add(code, `M${first.r - 4} ${first.y}H${side}V${k.t - LIFT}H${k.x}V${k.t - 3}`));
+            if (f.twin) { const t = place(f.twin); add(f.twin, `M${t.x - 2.5} ${first.b + 5}V${t.t - 3}M${t.x + 2.5} ${first.b + 5}V${t.t - 3}`, 'twin'); }
+            if (f.id === '1') { const e = place('final'); final = `M${first.x} ${first.b + 6}V${e.t - LIFT}H${e.x}V${e.t - 3}`; }
+          } else kids.forEach(([code, k]) => add(code, `${down}H${k.x}V${k.t - 3}`));
+        }
+      });
+    });
+
+    // the final sleeve, and the moves taken from another family
+    const last = place('6i'), end = place('final'), lane = wide.matches ? last.r + (end.l - last.r) / 2 : Math.min(o.width + 7, last.r + 30);
+    add('final', `M${last.r - 4} ${last.y}H${lane}V${end.y}H${wide.matches ? end.l + 8 : end.r - 8}`);
+    add('final', final, 'cross');
+    if (wide.matches) CROSS.filter(([to]) => to !== 'final').forEach(([to, from]) => {
+      const a = place(from), b = place(to), right = b.l > a.l;
+      add(to, `M${right ? a.r - 6 : a.l + 6} ${a.y}H${right ? (a.r + b.l) / 2 : (a.l + b.r) / 2}V${b.y}H${right ? b.l + 6 : b.r - 6}`, 'cross');
+    });
+    svg.setAttribute('viewBox', `0 0 ${o.width} ${o.height}`);
+    svg.innerHTML = edges.map((e) => `<path data-to="${e.to}" class="${e.kind}" d="${e.d.replace(/\d+\.\d+/g, (n) => (+n).toFixed(1))}"/>`).join('');
+  };
+
+  // pointing at a sleeve lights its line of descent and steps the other families back
+  const light = (code) => {
+    const line = new Set(), shown = new Set();
+    for (const todo = code ? [code] : []; todo.length;) {
+      const c = todo.pop();
+      if (line.has(c)) continue;
+      line.add(c);
+      const p = parentOf(c);
+      if (p) todo.push(p);
+      CROSS.filter((x) => x[0] === c).forEach((x) => todo.push(x[1]));
+    }
+    line.forEach((c) => shown.add(c));
+    const fam = code && familyOf(code);
+    if (fam) [fam.old, fam.twin, ...fam.kids].forEach((c) => shown.add(c));
+    if (code) { childrenOf(code).forEach((c) => shown.add(c)); CROSS.filter((x) => x[1] === code).forEach((x) => shown.add(x[0])); }
+    tree.classList.toggle('is-tracing', !!code && code !== ROOT);
+    cards.forEach((el, c) => el.classList.toggle('is-kin', shown.has(c)));
+    const paths = [...svg.children];
+    paths.forEach((p) => p.classList.toggle('is-on', line.has(p.dataset.to)));
+    svg.append(...paths.filter((p) => p.classList.contains('is-on'))); // on top of the others
+  };
+  cards.forEach((el, code) => {
+    el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') light(code); });
+    el.addEventListener('pointerleave', () => light(null));
+    el.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) light(code); });
+    el.addEventListener('focusout', () => light(null));
+  });
+  new ResizeObserver(draw).observe(tree);
 }
 
 /* ---------- turntable ---------- */
@@ -555,7 +718,7 @@ function initTurntable(box, ticker, reduced) {
 }
 
 /* ---------- entry ---------- */
-export function createTorxa(section, { ticker, lenis, reduced, finePointer, webgl, onLayout }) {
+export function createTorxa(section, { ticker, lenis, reduced, finePointer, webgl }) {
   const $ = (s) => section.querySelector(s);
   initTurntable($('.tx-spin'), ticker, reduced);
   // without WebGL the drawings and renders already in the page stay
@@ -564,7 +727,7 @@ export function createTorxa(section, { ticker, lenis, reduced, finePointer, webg
   const stage = createStage(ticker);
   initLava($('.p-open'), stage, reduced);
   createSimulation($('.tx-sim'), stage, { reduced, dragToTurn, newTurn, resting });
-  initCatalogue($('.tx-cat'), stage, { reduced, lenis, onLayout });
+  initCatalogue($('.tx-cat'), stage, { reduced, lenis });
   initFreeze($('.tx-freeze'), stage, reduced);
   createMaker($('.tx-maker'), stage, { reduced, finePointer, loadModel, floorRing, ramp: RAMP, strutShader: SLEEVE_FS });
 }

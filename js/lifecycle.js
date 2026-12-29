@@ -2,8 +2,10 @@
 // Every object is a "track" with a birth stage, a death stage and (for the decay) its real rigid motion
 // recovered from the Rhino file. One timeline value u ∈ [0, 4] drives all of it on the GPU.
 import * as THREE from 'three';
-import { buildVegetation, loadTreeModels } from './vegetation.js';
+import { buildVegetation, loadTreeModels, halve } from './vegetation.js';
 import { lead, motion, follow } from './moves.js';
+import { light, release, bytes, fromBase64 } from './device.js';
+import { createView } from './touch-view.js';
 
 const PER_ROW = 64;   // tracks per texture row
 const TEXELS = 7;     // texels per track
@@ -319,6 +321,9 @@ function rng(seed) {
   return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
+// how much of the picture fills the window at rest: upright screens come closer to the building
+const WHOLE = { z: 1, x: 0, y: 0 }, UPRIGHT = { z: 1.2, x: 0, y: 0.01 };
+
 export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -350,8 +355,12 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
   // uFlood: metres the river stands above normal; uFlowT: distance its surface has travelled (speeds up in the flood)
   const uniforms = { uTracks: { value: null }, uTime: { value: 0 }, uClock: { value: 0 }, uFlood: { value: 0 }, uFlowT: { value: 0 } };
   let vegInfo = null, flowDirDbg = null, riverDbg = null;
+  const view = createView();
   const state = { u: 0, uT: 0, heard: 0, active: false, ready: false, w: 1, h: 1, az: 0, azT: 0, drag: false, zoom: 1 };
   const anchors = [];
+  let asleep = false;
+  const loose = () => [uniforms.uTracks.value, ...shaderTextures];   // textures only the shaders know
+  const shaderTextures = [];
   let sounds = [];
   const crumble = motion(4, CRUMBLE), brush = motion(4, BRUSH);
   const play = sound && follow(sound, [], 4);
@@ -359,13 +368,7 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
 
   const ready = Promise.all([
     fetch('assets/lifecycle.json').then((r) => r.json()),
-    // geometry ships as base64 in JSON so it can be hosted anywhere that serves .json
-    fetch('assets/lifecycle-geometry.json').then((r) => r.json()).then((j) => {
-      const s = atob(j.data);
-      const u8 = new Uint8Array(s.length);
-      for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
-      return u8.buffer;
-    }),
+    bytes('assets/lifecycle-geometry.bin', () => fetch('assets/lifecycle-geometry.json').then((r) => r.json()).then((j) => fromBase64(j.data))),
     // Twinmotion willow branch system and poplar; the procedural trees stand in if these fail
     loadTreeModels().catch((e) => (console.warn('tree models', e), null)),
     // the Twinmotion scene linked to the tracks (tools/twinmotion_scene.py): its materials and tree layout
@@ -534,10 +537,11 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
     const tl = new THREE.TextureLoader();
     const texCache = {};
     const tmTex = (f, srgb) => texCache[f] || (texCache[f] = (() => {
-      const t = tl.load('assets/img/' + f);
+      const t = tl.load('assets/img/' + f, (tex) => { if (mobile && !/carpet/.test(f)) halve(tex); });
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = 8;
       if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      shaderTextures.push(t);
       return t;
     })());
     const makeTM = (e) => {
@@ -801,6 +805,7 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
       };
       riverU.obstA.value = pack(masks.slice(0, 4));
       riverU.obstB.value = pack([masks[4]]);
+      shaderTextures.push(riverU.obstA.value, riverU.obstB.value);
       riverU.box.value.set(x0, z0, 2 * half, 2 * half);
       riverDbg = { ms: Math.round(performance.now() - t0), waterTop, cover: masks.map((m) => Math.round(m.reduce((s, v) => s + (v > 0.3 ? 1 : 0), 0) / (R * R) * 100)) };
     }
@@ -840,6 +845,7 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
   }
 
   function resize() {
+    if (asleep) return;
     const r = canvas.getBoundingClientRect();
     state.w = Math.max(2, r.width); state.h = Math.max(2, r.height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 1.75));
@@ -880,6 +886,7 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
     if (scene.fog) { scene.fog.near = dist * 0.9; scene.fog.far = dist * 2.3; }
     camera.position.set(focus.x + Math.sin(ang) * dist, focus.y + dist * 0.85, focus.z + Math.cos(ang) * dist);
     camera.lookAt(focus.x, focus.y - radius * 0.05, focus.z);
+    view.apply(camera, state.w, state.h, dt, camera.aspect < 1 ? UPRIGHT : WHOLE);
     renderer.render(scene, camera);
     if (play) {
       // asked for a little early, where the timeline will be by the time the sound is out of the speakers
@@ -905,12 +912,20 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
   tick();
 
   return {
-    ready,
+    ready, view,
+    turn(px) { state.azT += px * 0.008; },
+    straighten() { state.azT = 0; },
     debug: () => ({ sounds, crumble, brush, river: riverDbg, flow: flowDirDbg && flowDirDbg.value.toArray(), sun: sun.position.toArray(), focus: focus.toArray(), radius, waterDir: waterDir.toArray(), cam: camera.position.toArray(), u: state.u, active: state.active, veg: vegInfo && vegInfo.counts, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
     setTimeDirect(u) { state.uT = u; state.u = u; state.heard = u; },
     setZoom(z) { state.zoom = z; },
     setTime(u) { state.uT = u; },
-    setActive(v) { if (v && !state.active) clock.getDelta(); if (!v && sound) ['crumble', 'brush', 'water', 'birds'].forEach((b) => sound.bed(b, 0)); state.active = v; },
+    setActive(v) {
+      if (v && asleep) { asleep = false; resize(); }
+      if (!v && light && state.ready && !asleep) { asleep = true; release(renderer, scene, loose()); }
+      if (v && !state.active) clock.getDelta();
+      if (!v && sound) ['crumble', 'brush', 'water', 'birds'].forEach((b) => sound.bed(b, 0));
+      state.active = v;
+    },
     onFrame(fn) { listeners.push(fn); },
     resize,
   };

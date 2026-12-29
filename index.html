@@ -213,11 +213,10 @@
     <section class="about theme-paper" id="about" data-chapter="—" data-name="MISSION STATEMENT" data-coords="47.4979° N 19.0402° E">
       <div class="wrap">
         <div class="section-tag"><span class="sq"></span>MISSION STATEMENT</div>
-        <p class="about__statement" data-scrub-text>
-          I find it fulfilling to find solutions for intricate problems, and to document them so that a project can be understood in all its complexity.
-        </p>
-
         <div class="about__grid">
+          <p class="about__statement" data-scrub-text>
+            I find it fulfilling to find solutions for intricate problems, and to document them so that a project can be understood in all its complexity.
+          </p>
           <figure class="about__portrait" data-clip>
             <img src="assets/img/portrait.jpg" alt="Portrait of Dávid Szekeres" loading="lazy" decoding="async">
             <figcaption class="px">THE AUTHOR</figcaption>
@@ -227,14 +226,14 @@
             <p data-reveal>My name is Dávid László Szekeres. I am from Budapest, Hungary, where I am currently studying architecture at MOME, the Moholy-Nagy University of Art and Design. Before that I spent three years studying architecture at Universitat Internacional de Catalunya in Barcelona, Spain. I am always looking for ways to challenge myself professionally. If I had to highlight my best skill, it would be my creativity and my ability to construct complex systems.</p>
             <p data-reveal>Observing and documenting the world around me comes as second nature. I try to learn an extra skill with every project. That way I improve my designs and get to experiment with techniques I have not used before.</p>
             <p data-reveal>What follows is a body of work from university and from time spent interning at different studios that I believe best represents that mentality.</p>
-
-            <dl class="facts" data-reveal>
-              <div><dt>Studying</dt><dd>Architecture, <a href="https://mome.hu/en/" target="_blank" rel="noopener">MOME Budapest</a></dd></div>
-              <div><dt>Previously</dt><dd>Architecture, <a href="https://www.uic.es/en" target="_blank" rel="noopener">UIC Barcelona</a> · 3 years</dd></div>
-              <div><dt>Studios</dt><dd><a href="https://rovirascastelao.com/" target="_blank" rel="noopener">Roviras Castelao</a> · <a href="https://canarchitects.hu/en/" target="_blank" rel="noopener">CAN</a> · <a href="https://argemi-ballbe.com/inicio/" target="_blank" rel="noopener">Argemí Ballbé</a> · <a href="https://aaprojekt.hu/" target="_blank" rel="noopener">AÁ projekt</a></dd></div>
-              <div><dt>Languages</dt><dd>HU native · EN C1 · ES B2</dd></div>
-            </dl>
           </div>
+
+          <dl class="facts" data-reveal>
+            <div><dt>Studying</dt><dd>Architecture, <a href="https://mome.hu/en/" target="_blank" rel="noopener">MOME Budapest</a></dd></div>
+            <div><dt>Previously</dt><dd>Architecture, <a href="https://www.uic.es/en" target="_blank" rel="noopener">UIC Barcelona</a> · 3 years</dd></div>
+            <div><dt>Studios</dt><dd><a href="https://rovirascastelao.com/" target="_blank" rel="noopener">Roviras Castelao</a> · <a href="https://canarchitects.hu/en/" target="_blank" rel="noopener">CAN</a> · <a href="https://argemi-ballbe.com/inicio/" target="_blank" rel="noopener">Argemí Ballbé</a> · <a href="https://aaprojekt.hu/" target="_blank" rel="noopener">AÁ projekt</a></dd></div>
+            <div><dt>Languages</dt><dd>HU native · EN C1 · ES B2</dd></div>
+          </dl>
         </div>
       </div>
     </section>
@@ -305,6 +304,43 @@
             <img src="assets/img/ds5-obs-6.jpg" data-full="assets/img/ds5-obs-6-hd.jpg" alt="Fence and planting" loading="lazy" data-reveal>
           </div>
         </div>
+
+        <!-- commuter simulation: replays assets/commuters.json (js/commuters.js) -->
+        <section class="wrap commute" data-commute>
+          <div class="section-tag section-tag--dark group-tag"><span class="sq"></span>COMMUTER SIMULATION</div>
+          <p class="commute__text" data-reveal>In order to analyse the influx directionality and magnitude of university users I have built a detailed commuting simulation using the publicly available data of the university's dormitory occupancy numbers, Veszprém's public transportation system and regional train and bus schedules. This informed me on further design decisions with the building and its surroundings.</p>
+          <div class="commute__box">
+            <div class="commute__view" role="img" aria-label="Map of Veszprém with the students travelling to and from the university through the day">
+              <canvas></canvas><canvas></canvas>
+              <div class="lc-loading px">LOADING THE CITY<span>…</span></div>
+              <div class="commute__now"><b class="commute__clock">07:45</b><dl class="px">
+                <div><dt>On the way</dt><dd data-n="way">–</dd></div>
+                <div><dt>At university</dt><dd data-n="uni">–</dd></div>
+                <div><dt>At home</dt><dd data-n="home">–</dd></div>
+                <div class="is-o"><dt>Building O</dt></div>
+                <div><dt>Arriving now</dt><dd data-n="coming">–</dd></div>
+                <div><dt>Inside</dt><dd data-n="o">–</dd></div>
+                <div><dt>Arrived today</dt><dd data-n="came">–</dd></div>
+              </dl></div>
+              <div class="commute__zoom">
+                <button type="button" class="px" data-view="campus" aria-pressed="false">CAMPUS</button><button type="button" class="px" data-view="city" aria-pressed="true">CITY</button><button type="button" class="px" data-view="region" aria-pressed="false">REGION</button><button type="button" class="px" data-zoom="1.5" aria-label="Zoom in">+</button><button type="button" class="px" data-zoom="0.6667" aria-label="Zoom out">−</button>
+              </div>
+              <button type="button" class="commute__full px">FULL SCREEN</button>
+            </div>
+            <div class="commute__time">
+              <button type="button" class="commute__play" aria-label="Pause"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="is-pause" d="M3 2h3.5v12H3zM9.5 2H13v12H9.5z"/><path class="is-play" d="M3.5 1.5 14 8 3.5 14.5z"/></svg></button>
+              <div class="commute__track" role="slider" tabindex="0" aria-label="Time of day" aria-valuemin="0" aria-valuemax="1439" aria-valuenow="465" aria-valuetext="07:45">
+                <svg viewBox="0 0 288 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+                <i class="commute__hand"></i>
+                <span class="commute__tip px" hidden></span>
+                <ol class="px" aria-hidden="true"><li>0</li><li>6</li><li>12</li><li>18</li><li>24</li></ol>
+              </div>
+              <button type="button" class="commute__speed px" aria-label="Speed: 1×">1×</button>
+            </div>
+            <div class="commute__modes" role="group" aria-label="Show or hide a way of travelling"></div>
+          </div>
+          <p class="commute__note px">A simulation, not a survey: the city buses run the VeszprémGO timetable of 6 October 2026; housing, travel choices, coach and train times are assumptions. Streets and buildings © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></p>
+        </section>
 
         <!-- concept development -->
         <div class="rail-wrap rail-wrap--dev">
@@ -434,23 +470,23 @@
 
         <div class="wrap swatches">
           <div class="section-tag section-tag--dark"><span class="sq"></span>COLOUR CODE</div>
-          <div class="swatches__bars" role="img" aria-label="Share of each colour in the renders: Burning orange 22%, Peach 24%, Orchid 8%, Shadow green 11%, Mauve grey 28%, Calibration black 7%">
-            <div class="ratio" style="--c:#F05123;--h:0.7857"><span class="px">22%</span><i></i></div>
-            <div class="ratio" style="--c:#E3BA9D;--h:0.8571"><span class="px">24%</span><i></i></div>
-            <div class="ratio" style="--c:#C480B1;--h:0.2857"><span class="px">8%</span><i></i></div>
-            <div class="ratio" style="--c:#B6D7C2;--h:0.3929"><span class="px">11%</span><i></i></div>
-            <div class="ratio" style="--c:#877F84;--h:1.0000"><span class="px">28%</span><i></i></div>
-            <div class="ratio" style="--c:#000000;--h:0.2500"><span class="px">7%</span><i></i></div>
-          </div>
+          <svg class="golden" viewBox="0 0 1618.03 1000" role="img" aria-label="Golden ratio diagram of the colour code, from the largest area to the smallest: Mauve grey, Shadow green, Peach, Burning orange, Orchid, Calibration black">
+            <rect x="0" y="0" width="1000" height="1000" fill="#877F84"/>
+            <rect x="1000" y="0" width="618.03" height="618.03" fill="#B6D7C2"/>
+            <rect x="1236.07" y="618.03" width="381.97" height="381.97" fill="#E3BA9D"/>
+            <rect x="1000" y="763.93" width="236.07" height="236.07" fill="#F05123"/>
+            <rect x="1000" y="618.03" width="145.9" height="145.9" fill="#C480B1"/>
+            <rect x="1145.9" y="618.03" width="90.17" height="145.9" fill="#000000"/>
+            <path d="M0 1000A1000 1000 0 0 1 1000 0A618.03 618.03 0 0 1 1618.03 618.03A381.97 381.97 0 0 1 1236.07 1000A236.07 236.07 0 0 1 1000 763.93A145.9 145.9 0 0 1 1145.9 618.03"/>
+          </svg>
           <div class="swatches__grid">
-            <div class="swatch" data-reveal><i style="background:#F05123"></i><span class="px">#F05123</span><h4>Burning orange</h4><p>Connection points, kitchen furniture</p></div>
-            <div class="swatch" data-reveal><i style="background:#E3BA9D"></i><span class="px">#E3BA9D</span><h4>Peach</h4><p>Tarps, quiet furniture</p></div>
-            <div class="swatch" data-reveal><i style="background:#C480B1"></i><span class="px">#C480B1</span><h4>Orchid</h4><p>Doorknobs, hand-scale details</p></div>
-            <div class="swatch" data-reveal><i style="background:#B6D7C2"></i><span class="px">#B6D7C2</span><h4>Shadow green</h4><p>Shared spaces, traversal routes</p></div>
             <div class="swatch" data-reveal><i style="background:#877F84"></i><span class="px">#877F84</span><h4>Mauve grey</h4><p>Exposed concrete</p></div>
+            <div class="swatch" data-reveal><i style="background:#B6D7C2"></i><span class="px">#B6D7C2</span><h4>Shadow green</h4><p>Shared spaces, traversal routes</p></div>
+            <div class="swatch" data-reveal><i style="background:#E3BA9D"></i><span class="px">#E3BA9D</span><h4>Peach</h4><p>Tarps, quiet furniture</p></div>
+            <div class="swatch" data-reveal><i style="background:#F05123"></i><span class="px">#F05123</span><h4>Burning orange</h4><p>Connection points, kitchen furniture</p></div>
+            <div class="swatch" data-reveal><i style="background:#C480B1"></i><span class="px">#C480B1</span><h4>Orchid</h4><p>Doorknobs, hand-scale details</p></div>
             <div class="swatch" data-reveal><i style="background:#000000"></i><span class="px">#000000</span><h4>Calibration black</h4><p>Line work</p></div>
           </div>
-          <p class="swatches__note px">Share of each colour, measured in the seven renders of the project</p>
         </div>
 
         <div class="wrap mosaic mosaic--pairs">
@@ -632,28 +668,19 @@
       <div class="p-body">
         <div class="wrap p-intro">
           <p class="p-lead" data-split="lines">From February 2025 I worked with Argemí Ballbé Arquitectura in Terrassa. The defining experience was a school complex near Yaoundé, where I was entrusted with designing a communal pavilion, which has since been built.</p>
-          <div class="p-cols">
+        </div>
+
+        <!-- part 1 of 2 -->
+        <div class="wrap part" id="cameroon-involvement">
+          <div class="part__head">
+            <span class="px part__num">PART 1 / 2</span>
+            <h3 class="h3" data-split="words">General involvement</h3>
+            <p class="part__sub">With the supervision of Argemí Ballbé</p>
+          </div>
+          <div class="part__text">
             <p data-reveal>I contributed to a wide range of residential and urban planning projects across Spain, gaining hands-on experience in both conceptual design and practical implementation, from initial sketches and site analysis to detailed drawings and client presentations.</p>
-            <p data-reveal>On the school complex I played a key role in communicating the design process visually to the clients, producing renderings, diagrams and presentations that bridged concept and understanding. The <strong>multi-use pavilion</strong> is a space for both educational and social activities.</p>
+            <p data-reveal>On the school complex I played a key role in communicating the design process visually to the clients, producing renderings, diagrams and presentations that bridged concept and understanding.</p>
           </div>
-          <div class="badge" data-reveal><span class="badge__dot"></span>BUILT · MULTI-USE PAVILION, 2025</div>
-        </div>
-
-        <!-- drawings: horizontal drag rail -->
-        <div class="rail-wrap">
-          <div class="wrap rail-head"><span class="px">PAVILION DRAWINGS</span><span class="rail-hint px">← DRAG →</span></div>
-          <div class="rail" data-cursor="drag">
-            <figure class="rail__item lens" data-zoom="2.4"><img src="assets/img/cam-section-a.jpg" alt="Multi-use pavilion section A-A'" loading="lazy" decoding="async"><figcaption>Multi-use pavilion section A–A’</figcaption></figure>
-            <figure class="rail__item lens" data-zoom="2.4"><img src="assets/img/cam-section-c.jpg" alt="Multi-use pavilion section C-C'" loading="lazy" decoding="async"><figcaption>Multi-use pavilion section C–C’</figcaption></figure>
-            <figure class="rail__item lens" data-zoom="2.4"><img src="assets/img/cam-plan.jpg" alt="Multi-use pavilion plan" loading="lazy" decoding="async"><figcaption>Multi-use pavilion plan</figcaption></figure>
-          </div>
-        </div>
-
-        <!-- construction photos -->
-        <div class="wrap trio">
-          <figure class="trio__a" data-parallax="-0.08"><div class="img-mask" data-clip><img src="assets/img/cam-roof.jpg" alt="Completed roof structure" loading="lazy" decoding="async"></div><figcaption>Construction photography: completed roof structure</figcaption></figure>
-          <figure class="trio__b" data-parallax="0.12"><div style="--shape: 1.5894" data-shape class="img-mask" data-clip><img style="--px: 50.00%; --py: 53.29%; --z: 1.0000; --ox: 50.00%; --oy: 50.00%" data-crop="0.0000 0.0963 1.0000 0.8192" src="assets/img/cam-brick-1.jpg" alt="Pavilion bricklaying" loading="lazy" decoding="async"></div><figcaption>Pavilion bricklaying</figcaption></figure>
-          <figure class="trio__c" data-parallax="0.04"><div class="img-mask" data-clip><img src="assets/img/cam-brick-2.jpg" alt="Pavilion bricklaying, curved wall" loading="lazy" decoding="async"></div><figcaption>Pavilion bricklaying</figcaption></figure>
         </div>
 
         <!-- terrain stepper (pinned) -->
@@ -683,6 +710,7 @@
 
         <!-- school renders -->
         <div class="wrap mosaic">
+          <div class="section-tag section-tag--dark group-tag"><span class="sq"></span>SCHOOL COMPLEX RENDERS</div>
           <figure class="mosaic__wide lens" data-zoom="2.2"><div class="img-mask" data-clip><img src="assets/img/cam-school.jpg" alt="Elementary school exterior" loading="lazy" decoding="async" data-parallax-img></div><figcaption>Elementary school exterior</figcaption></figure>
           <figure class="lens" data-zoom="2.2"><div class="img-mask" data-clip><img src="assets/img/cam-gallery.jpg" alt="Elementary school second floor" loading="lazy" decoding="async"></div><figcaption>Elementary school second floor</figcaption></figure>
           <figure class="lens" data-zoom="2.2"><div class="img-mask" data-clip><img src="assets/img/cam-patio.jpg" alt="Kindergarten patio" loading="lazy" decoding="async"></div><figcaption>Kindergarten patio</figcaption></figure>
@@ -690,12 +718,44 @@
         </div>
 
         <div class="wrap sketches">
-          <span class="px sketches__tag">SCHOOL CHAPEL · DESIGN DRAWINGS</span>
+          <div class="section-tag section-tag--dark group-tag"><span class="sq"></span>SCHOOL CHAPEL · DESIGN DRAWINGS</div>
+          <p class="sketches__note">My own design take on a team task, with help from Sandro Mistrali Betriu.</p>
           <div class="sketches__row" data-lightbox data-cursor="view">
             <img src="assets/img/cam-sketch-1.jpg" alt="Chapel sketch" loading="lazy" decoding="async" data-reveal>
             <img src="assets/img/cam-sketch-2.jpg" alt="Chapel sketch" loading="lazy" decoding="async" data-reveal>
             <img src="assets/img/cam-sketch-3.jpg" alt="Chapel sketch" loading="lazy" decoding="async" data-reveal>
           </div>
+        </div>
+
+        <!-- part 2 of 2 -->
+        <div class="wrap part part--second" id="cameroon-pavilion">
+          <div class="part__head">
+            <span class="px part__num">PART 2 / 2</span>
+            <h3 class="h3" data-split="words">Pavilion design</h3>
+            <p class="part__sub">Designed entirely by me</p>
+          </div>
+          <div class="part__text">
+            <p data-reveal>The <strong>multi-use pavilion</strong> is a space for both educational and social activities.</p>
+            <div class="badge" data-reveal><span class="badge__dot"></span>BUILT · MULTI-USE PAVILION, 2025</div>
+          </div>
+        </div>
+
+        <!-- drawings: horizontal drag rail -->
+        <div class="rail-wrap">
+          <div class="wrap rail-head"><div class="section-tag section-tag--dark"><span class="sq"></span>PAVILION DRAWINGS</div><span class="rail-hint px">← DRAG →</span></div>
+          <div class="rail" data-cursor="drag">
+            <figure class="rail__item lens" data-zoom="2.4"><img src="assets/img/cam-section-a.jpg" alt="Multi-use pavilion section A-A'" loading="lazy" decoding="async"><figcaption>Multi-use pavilion section A–A’</figcaption></figure>
+            <figure class="rail__item lens" data-zoom="2.4"><img src="assets/img/cam-section-c.jpg" alt="Multi-use pavilion section C-C'" loading="lazy" decoding="async"><figcaption>Multi-use pavilion section C–C’</figcaption></figure>
+            <figure class="rail__item lens" data-zoom="2.4"><img src="assets/img/cam-plan.jpg" alt="Multi-use pavilion plan" loading="lazy" decoding="async"><figcaption>Multi-use pavilion plan</figcaption></figure>
+          </div>
+        </div>
+
+        <!-- construction photos -->
+        <div class="wrap trio">
+          <div class="section-tag section-tag--dark group-tag"><span class="sq"></span>CONSTRUCTION PHOTOGRAPHS</div>
+          <figure class="trio__a" data-parallax="-0.08"><div class="img-mask" data-clip><img src="assets/img/cam-roof.jpg" alt="Completed roof structure" loading="lazy" decoding="async"></div><figcaption>Construction photography: completed roof structure</figcaption></figure>
+          <figure class="trio__b" data-parallax="0.12"><div style="--shape: 1.5894" data-shape class="img-mask" data-clip><img style="--px: 50.00%; --py: 53.29%; --z: 1.0000; --ox: 50.00%; --oy: 50.00%" data-crop="0.0000 0.0963 1.0000 0.8192" src="assets/img/cam-brick-1.jpg" alt="Pavilion bricklaying" loading="lazy" decoding="async"></div><figcaption>Pavilion bricklaying</figcaption></figure>
+          <figure class="trio__c" data-parallax="0.04"><div class="img-mask" data-clip><img src="assets/img/cam-brick-2.jpg" alt="Pavilion bricklaying, curved wall" loading="lazy" decoding="async"></div><figcaption>Pavilion bricklaying</figcaption></figure>
         </div>
       </div>
     </article>
@@ -928,9 +988,11 @@
             <figure data-reveal><img src="assets/img/tx-fam-6.webp" alt="Sleeve variation: plume coat" loading="lazy" decoding="async"><figcaption><span class="px">07</span>Plume coat</figcaption></figure>
           </div>
           <div class="tx-cat tx-live">
-            <div class="tx-cat__chips" role="group" aria-label="Filter the prototypes by family"></div>
-            <div class="tx-cat__grid"></div>
-            <p class="tx-note">31 prototypes. Drag to turn one, click to inspect it.</p>
+            <div class="tx-tree"></div>
+            <div class="tx-key tx-note">
+              <p>31 prototypes and the final sleeve, all grown from one original. Drag to turn one, click to inspect it and see its relatives.</p>
+              <ul><li><i></i>comes from</li><li class="tx-key__cross"><i></i>takes a move from another family</li><li class="tx-key__twin"><i></i>same form</li></ul>
+            </div>
           </div>
         </div>
 
@@ -1091,8 +1153,8 @@
       <div class="contact__marquee" aria-hidden="true"><div class="contact__marquee-track"><span>LET’S BUILD SOMETHING ·&nbsp;</span><span>LET’S BUILD SOMETHING ·&nbsp;</span><span>LET’S BUILD SOMETHING ·&nbsp;</span><span>LET’S BUILD SOMETHING ·&nbsp;</span></div></div>
       <div class="contact__inner">
         <span class="px contact__tag">[ OPEN TO INTERNSHIPS &amp; COLLABORATIONS ]</span>
+        <a class="contact__mail magnetic" href="https://instagram.com/_szekiro_" target="_blank" rel="noopener">Instagram <span>@_szekiro_</span></a>
         <div class="contact__links">
-          <a href="https://instagram.com/_szekiro_" target="_blank" rel="noopener" class="magnetic">Instagram · @_szekiro_</a>
           <a href="#top" class="magnetic" data-cursor="top">Back to top ↑</a>
         </div>
       </div>
@@ -1109,7 +1171,6 @@
         <span class="px">DESIGNER // ARCHITECT</span>
         <span>Budapest / Barcelona</span>
       </footer>
-      <div class="toast px" role="status">EMAIL COPIED TO CLIPBOARD</div>
     </section>
   </main>
 

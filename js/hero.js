@@ -3,6 +3,7 @@
 // Modules assemble in their designed sequence and disassemble along the designed exploded stack.
 import * as THREE from 'three';
 import { STICKERS } from './stickers.js';
+import { light, release } from './device.js';
 
 const BG = new THREE.Color('#0e0e0e');
 const STICKER_MARK = 0.75;   // alpha of sticker pixels in the render target
@@ -91,7 +92,7 @@ export function createHero(canvas) {
   const key = new THREE.DirectionalLight('#fff6ea', 2.3);
   key.position.set(-4, 12, 7);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.setScalar(light ? 1024 : 2048);
   Object.assign(key.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 40 });
   key.shadow.bias = -0.0008;
   key.shadow.normalBias = 0.02;
@@ -257,8 +258,8 @@ export function createHero(canvas) {
     // menu slots run down the exploded stack, top piece first; a piece keeps its slot, as its number
     // is the project that slot opens
     menu.slots = modules.slice().sort((a, b) => b.lift - a.lift);
-    // the zigzag is always the same, top piece (About me) on the right, however the cube is turned as it opens
-    menu.slots.forEach((mod, i) => { mod.slot = i; mod.side = i % 2 ? -1 : 1; });
+    // the zigzag is always the same, top piece (Mission statement) on the left, so the numbers read left to right and down, however the cube is turned as it opens
+    menu.slots.forEach((mod, i) => { mod.slot = i; mod.side = i % 2 ? 1 : -1; });
     ready = true;
     colorPieces();
   }).catch((err) => console.warn('cube.json failed to load', err));
@@ -272,7 +273,7 @@ export function createHero(canvas) {
   }
 
   /* ---------------- halftone post-process ---------------- */
-  const rt = new THREE.WebGLRenderTarget(2, 2, { samples: 4, type: THREE.HalfFloatType });
+  const rt = new THREE.WebGLRenderTarget(2, 2, { samples: light ? 2 : 4, type: THREE.HalfFloatType });
   // the glow round the picked piece: its silhouette, small, blurred sideways and then upright
   const glowA = new THREE.WebGLRenderTarget(2, 2), glowB = new THREE.WebGLRenderTarget(2, 2);
   const blur = new THREE.ShaderMaterial({
@@ -391,9 +392,14 @@ export function createHero(canvas) {
   const ray = new THREE.Raycaster();
   let W = 1, H = 1;
 
+  let asleep = false;
   function resize() {
-    W = window.innerWidth; H = window.innerHeight;
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    if (asleep) return;
+    // on a phone the browser's bars come and go while scrolling: the canvas keeps the size it has without them
+    const w = light ? canvas.clientWidth : window.innerWidth, h = light ? canvas.clientHeight : window.innerHeight;
+    if (light && w === W && h === H && canvas.width > 1) return;
+    W = w; H = h;
+    const dpr = Math.min(window.devicePixelRatio || 1, light ? 1.5 : 1.75);
     renderer.setPixelRatio(dpr);
     renderer.setSize(W, H, false);
     rt.setSize(Math.floor(W * dpr), Math.floor(H * dpr));
@@ -664,6 +670,11 @@ export function createHero(canvas) {
     setFade(v) { state.fade = v; },
     setRunning(v) {
       if (v && !state.running) clock.getDelta();
+      // out of sight on a phone, it gives its share of the graphics memory back
+      if (light && ready && v === asleep) {
+        asleep = !v;
+        if (v) resize(); else { release(renderer, scene); [rt, glowA, glowB].forEach((t) => t.dispose()); }
+      }
       state.running = v;
       // a stopped loop can't fade the menu out, so drop it at once
       if (!v && menu.shown && menu.onFrame) { menu.on = menu.turn = 0; menu.shown = false; menu.onFrame([], 0, -1); }
