@@ -5,6 +5,95 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { light } from './device.js';
 
+/* The controls people play with: the three moves that made the final sleeve, and the lattice
+   of its skeletal relatives. The mesh they work on is the final sleeve
+   itself, so with every control on `mine` nothing is changed, and `set` writes how far the stage goes beyond it. The rest
+   of the stack below stays neutral (NEUTRAL). Take an entry out and its move stays as it is on the final sleeve; add one
+   to bring another move back (its stage has to be switched on in NEUTRAL). `parms` are the values for the Houdini file. */
+const KNOBS = [
+  {
+    id: 'twist',
+    t: 'Twist',
+    d: 'wring the sleeve around the lamp',
+    min: -1,
+    max: 1,
+    step: 0.01,
+    mine: -0.39,
+    show: (x) => `${Math.round(x * 360)}°`,
+    set: (V, x) => {
+      V.twist_turns = x + 0.39;
+    },
+    parms: (x) => ({ twist_turns: x }),
+  },
+  {
+    /* the first 48 are cut in the mesh; more of them come larger too */
+    id: 'holes',
+    t: 'Openings',
+    d: 'let more light out along the flow',
+    min: 48,
+    max: 168,
+    step: 1,
+    mine: 48,
+    show: (x) => `${Math.round(x)}`,
+    set: (V, x) => {
+      V.gap_count = Math.round(x) - 48;
+      V.gap_size = gapSize(x);
+    },
+    parms: (x) => ({ gap_count: Math.round(x), gap_size: gapSize(x) }),
+  },
+  {
+    id: 'arms',
+    t: 'Tendrils',
+    d: 'melt them down or pull them up',
+    min: 0.4,
+    max: 1.4,
+    step: 0.01,
+    mine: 0.59,
+    show: (x) => `${Math.round(x * 100)}%`,
+    set: (V, x) => {
+      V.arms_stretch = x / 0.59;
+    },
+    parms: (x) => ({ arms_stretch: x }),
+  },
+  {
+    /* `lattice_top` is ours: how far up the sleeve the cage has climbed. In Houdini the stage turns the whole region to a cage. */
+    id: 'lattice',
+    t: 'Lattice',
+    d: 'turn the wall into a cage, from the foot up',
+    min: 0,
+    max: 100,
+    step: 1,
+    mine: 0,
+    show: (x) => `${Math.round(x)}%`,
+    set: (V, x) => {
+      V.lattice_on = x > 0 ? 1 : 0;
+      V.lattice_top = x / 100;
+    },
+    parms: (x) => ({ lattice_on: x > 0 ? 1 : 0 }),
+    /* half of the rolls stay solid, and a caged one keeps some wall for the other three to work on */
+    dice: () => (Math.random() < 0.5 ? 0 : 0.15 + Math.random() * 0.6),
+  },
+];
+const gapSize = (x) => 3.89 + ((x - 48) / 120) * 4.6;
+/* what the final sleeve already has in it is not done a second time; the swirl stage only finds the grooves for the openings */
+const NEUTRAL = {
+  base_on: 1,
+  relief_gain: 1,
+  swirl_twist: 0,
+  swirl_wave_amp: 0,
+  flow_amp: 0,
+  gaps_on: 1,
+  wall_thin: 0,
+  arms_on: 1,
+  arms_spread: 0,
+  arms_twist: 0,
+  arms_thick: 1,
+  arms_sway: 0,
+  helix_on: 1,
+  bulge: 0,
+  radial_scale: 1,
+};
+
 /* parameter spec — keys = Houdini parm names; 'mm' values are metres ×1000 in the file */
 const ST = [
   {
@@ -233,116 +322,74 @@ export function createMaker(root, stage, { reduced, finePointer, loadModel, floo
     }
     if (s.tog) V[s.tog] = 0;
   }
-  const dec = (st) => (st < 0.01 ? 3 : st < 0.1 ? 2 : st < 1 ? 1 : 0);
-  const fmtv = (k, v) => {
-    const p = SPEC[k];
-    return (+v).toFixed(dec(p[4])) + (p[6] ? (p[6] === '°' || p[6] === '×' ? '' : ' ') + p[6] : '');
-  };
-  panel.innerHTML = ST.map(
-    (s) =>
-      `<section class="tx-stg${s.tog && !V[s.tog] ? ' is-off' : ''}" data-s="${s.id}"><header><b class="px">${s.n}</b><h4>${s.t}<small>${s.d}</small></h4>${s.tog ? `<button class="tx-tog" type="button" data-t="${s.tog}" aria-pressed="${!!V[s.tog]}" aria-label="${s.t} on or off"></button>` : ''}</header>` +
-      s.P.map(
-        (p) =>
-          `<label class="tx-sl"><span>${p[1]}</span><output data-o="${p[0]}">${fmtv(p[0], V[p[0]])}</output><input type="range" data-k="${p[0]}" min="${p[2]}" max="${p[3]}" step="${p[4]}" value="${V[p[0]]}"></label>`,
-      ).join('') +
-      `</section>`,
-  ).join('');
-  const inputs = {},
-    outputs = {};
-  for (const el of panel.querySelectorAll('input')) inputs[el.dataset.k] = el;
-  for (const el of panel.querySelectorAll('output')) outputs[el.dataset.o] = el;
-  function sync() {
-    for (const k in SPEC) {
-      const r = inputs[k];
-      r.value = V[k];
-      outputs[k].textContent = fmtv(k, V[k]);
-    }
-    for (const b of panel.querySelectorAll('.tx-tog')) {
-      const on = !!V[b.dataset.t];
-      b.setAttribute('aria-pressed', on);
-      b.closest('.tx-stg').classList.toggle('is-off', !on);
-    }
+  Object.assign(V, NEUTRAL);
+  const K = {},
+    ui = {};
+  const at = (k, x) => (x - k.min) / (k.max - k.min);
+  panel.innerHTML =
+    KNOBS.map(
+      (k) =>
+        `<label class="tx-sl" data-knob="${k.id}" style="--mine:${at(k, k.mine)}"><span>${k.t}<small>${k.d}</small></span><output class="px"></output><input type="range" min="${k.min}" max="${k.max}" step="${k.step}"></label>`,
+    ).join('') + '<button type="button" class="tx-btn tx-dice">roll the dice</button>';
+  for (const k of KNOBS) {
+    const el = panel.querySelector(`[data-knob="${k.id}"]`);
+    ui[k.id] = { el, input: el.querySelector('input'), out: el.querySelector('output') };
+    turnTo(k, k.mine);
+  }
+  function turnTo(k, x) {
+    K[k.id] = x;
+    k.set(V, x);
+    const u = ui[k.id];
+    u.input.value = x;
+    u.out.textContent = k.show(x);
+    u.input.setAttribute('aria-valuetext', k.show(x));
+    u.el.style.setProperty('--at', at(k, x));
+  }
+  const mineBtn = view.querySelector('[data-pre="final"]');
+  const isMine = (on) => mineBtn.setAttribute('aria-pressed', on);
+  /* the dice and the way back to the final sleeve turn the controls by themselves, so the sleeve is seen to change */
+  let roll = null;
+  function rollTo(goal) {
+    roll = { t: 0, from: { ...K }, goal };
+  }
+  function rolling(dt) {
+    roll.t = reduced ? 1 : Math.min(1, roll.t + dt / 900);
+    const e = 1 - Math.pow(1 - roll.t, 3);
+    for (const k of KNOBS) turnTo(k, roll.from[k.id] + (roll.goal[k.id] - roll.from[k.id]) * e);
+    if (roll.t === 1) roll = null;
+    req();
   }
   panel.addEventListener('input', (e) => {
-    const k = e.target.dataset.k;
+    const k = KNOBS.find((n) => ui[n.id].input === e.target);
     if (!k) return;
-    V[k] = +e.target.value;
-    outputs[k].textContent = fmtv(k, V[k]);
-    setPre(null);
+    roll = null;
+    turnTo(k, +e.target.value);
+    isMine(false);
     req();
   });
-  panel.addEventListener('click', (e) => {
-    const b = e.target.closest('.tx-tog');
-    if (!b) return;
-    V[b.dataset.t] = V[b.dataset.t] ? 0 : 1;
-    sync();
-    setPre(null);
-    req();
-  });
-  function setPre(n) {
-    for (const b of view.querySelectorAll('[data-pre]')) b.setAttribute('aria-pressed', b.dataset.pre === n);
-  }
-  view.querySelector('.tx-maker__bar').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-pre]');
-    if (!b) return;
-    for (const k in SPEC) V[k] = SPEC[k][5];
-    for (const k in FINAL_ON) V[k] = 0;
-    sync();
-    setPre(b.dataset.pre);
-    setBase(b.dataset.pre);
-  });
-  /* rand_new / rand_apply: amount 0.7, randomly switch stages */
-  const SAFE = {
-    relief_gain: [0.5, 3.5],
-    swirl_twist: [-120, 120],
-    flow_amp: [0, 10],
-    gap_count: [10, 90],
-    gap_size: [2, 12],
-    gap_stretch: [0.6, 2.5],
-    wall_thin: [-1, 2],
-    arms_stretch: [0.7, 1.4],
-    arms_spread: [-0.12, 0.3],
-    arms_thick: [0.75, 1.4],
-    twist_turns: [-1, 1],
-    taper_top: [0.85, 1.25],
-    bulge: [-0.12, 0.18],
-    melt_dilate: [-0.5, 2.5],
-    drip_amp: [0, 9],
-    cell_freq: [18, 70],
-    strut_w: [1.8, 6],
-    fin_count: [24, 100],
-    fin_w: [1, 5],
-    spine_w: [2, 7],
-    cage_cell: [8, 22],
-    strut_r: [0.8, 2.4],
-  };
-  $('dice').addEventListener('click', () => {
-    const A = 0.5;
-    for (const k in SPEC) {
-      if (/^mask_|_scale$/.test(k)) continue;
-      const p = SPEC[k],
-        lo = SAFE[k] ? SAFE[k][0] : p[2],
-        hi = SAFE[k] ? SAFE[k][1] : p[3];
-      let v = p[5] + (lo + Math.random() * (hi - lo) - p[5]) * A;
-      v = Math.round(v / p[4]) * p[4];
-      V[k] = Math.min(hi, Math.max(lo, v));
+  panel.querySelector('.tx-dice').addEventListener('click', () => {
+    const goal = {};
+    for (const k of KNOBS) {
+      /* at least a fifth of the way from where it stands, so every roll shows */
+      const now = at(k, K[k.id]),
+        x = k.dice ? k.dice() : (now + 0.2 + Math.random() * 0.6) % 1;
+      goal[k.id] = k.min + Math.round((x * (k.max - k.min)) / k.step) * k.step;
     }
-    for (const s of ST) if (s.tog) V[s.tog] = Math.random() < 0.5 ? 1 : 0;
-    /* at most two cutting stages at once, so the sleeve stays a sleeve */
-    const cuts = ['gaps_on', 'perf_on', 'louv_on', 'lattice_on'].filter((k) => V[k]);
-    while (cuts.length > 2) V[cuts.splice((Math.random() * cuts.length) | 0, 1)[0]] = 0;
-    if (!ST.some((s) => s.tog && V[s.tog])) V.helix_on = 1;
-    sync();
-    setPre(null);
-    req();
+    isMine(false);
+    rollTo(goal);
+  });
+  mineBtn.addEventListener('click', () => {
+    isMine(true);
+    rollTo(Object.fromEntries(KNOBS.map((k) => [k.id, k.mine])));
   });
   $('copy').addEventListener('click', async () => {
-    const o = {};
-    for (const k in SPEC) {
-      const p = SPEC[k];
-      o[k] = +(p[6] === 'mm' ? V[k] / 1000 : V[k]).toPrecision(5);
-    }
-    for (const s of ST) if (s.tog) o[s.tog] = V[s.tog];
+    /* the whole recipe, for the stack in the Houdini file: David's own values with the controls written over them */
+    const o = { ...FINAL_ON };
+    const all = Object.assign(
+      Object.fromEntries(Object.keys(SPEC).map((k) => [k, SPEC[k][5]])),
+      ...KNOBS.map((k) => k.parms(K[k.id])),
+    );
+    for (const k in all) o[k] = +(SPEC[k]?.[6] === 'mm' ? all[k] / 1000 : all[k]).toPrecision(5);
     const txt = `hou.node('/obj/lava_lamp/SLEEVE_CONTROLS').setParms(${JSON.stringify(o)})`;
     try {
       await navigator.clipboard.writeText(txt);
@@ -358,15 +405,45 @@ export function createMaker(root, stage, { reduced, finePointer, loadModel, floo
   const Rref = 75,
     GY0 = -60,
     GY = 960;
-  const GM = document.createElement('canvas');
-  /* the map of the gaps is drawn and sent to the graphics chip anew at every change: a quarter of the size on phones */
-  const GS = light ? 1024 : 2048;
-  GM.width = GM.height = GS;
-  const gx = GM.getContext('2d');
-  const gtex = new THREE.CanvasTexture(GM);
+  /* the map of the openings on the unrolled wall, 255 = cut. One byte a pixel, and only the openings themselves are redrawn */
+  const GS = light ? 1024 : 2048,
+    gmap = new Uint8Array(GS * GS);
+  const gtex = new THREE.DataTexture(gmap, GS, GS, THREE.RedFormat, THREE.UnsignedByteType);
   gtex.wrapS = THREE.RepeatWrapping;
-  gtex.minFilter = THREE.LinearFilter;
+  gtex.minFilter = gtex.magFilter = THREE.LinearFilter;
   gtex.generateMipmaps = false;
+  let drawn = []; // the boxes the last openings were drawn in
+  function clearHoles() {
+    for (const [x0, x1, y0, y1] of drawn) for (let y = y0; y <= y1; y++) gmap.fill(0, y * GS + x0, y * GS + x1 + 1);
+    drawn = [];
+  }
+  /* an ellipse at u, y (mm on the unrolled wall), half axes a and b, turned by the angle of cos and sin, with a soft edge one pixel wide */
+  function drawHole(u, y, a, b, cos, sin) {
+    const sx = GS / (2 * Math.PI * Rref),
+      sy = GS / GY,
+      cx = (u + Math.PI * Rref) * sx,
+      cy = (y - GY0) * sy,
+      R = Math.max(a, b);
+    const x0 = Math.max(0, Math.floor(cx - R * sx - 1)),
+      x1 = Math.min(GS - 1, Math.ceil(cx + R * sx + 1)),
+      y0 = Math.max(0, Math.floor(cy - R * sy - 1)),
+      y1 = Math.min(GS - 1, Math.ceil(cy + R * sy + 1));
+    if (x0 > x1 || y0 > y1) return;
+    drawn.push([x0, x1, y0, y1]);
+    for (let py = y0; py <= y1; py++)
+      for (let px = x0; px <= x1; px++) {
+        const dx = (px + 0.5 - cx) / sx,
+          dy = (py + 0.5 - cy) / sy,
+          lx = (cos * dx - sin * dy) / a,
+          ly = (sin * dx + cos * dy) / b,
+          f = Math.sqrt(lx * lx + ly * ly) || 1e-6;
+        const nx = ((lx / a) * cos + (ly / b) * sin) / (f * sx),
+          ny = ((ly / b) * cos - (lx / a) * sin) / (f * sy),
+          v = 255 * Math.min(1, Math.max(0, 0.5 + (1 - f) / Math.sqrt(nx * nx + ny * ny)));
+        const o = py * GS + px;
+        if (v > gmap[o]) gmap[o] = v;
+      }
+  }
   function topo() {
     const deg = new Uint32Array(nv);
     for (let i = 0; i < IDX.length; i++) deg[IDX[i]] += 2;
@@ -417,8 +494,8 @@ export function createMaker(root, stage, { reduced, finePointer, loadModel, floo
     }
     return a;
   }
-  function normals(P) {
-    const N = new Float32Array(P.length);
+  function normals(P, N = new Float32Array(P.length)) {
+    N.fill(0);
     for (let t = 0; t < IDX.length; t += 3) {
       const a = IDX[t] * 3,
         b = IDX[t + 1] * 3,
@@ -432,14 +509,18 @@ export function createMaker(root, stage, { reduced, finePointer, loadModel, floo
       const nx = uy * vz - uz * vy,
         ny = uz * vx - ux * vz,
         nz = ux * vy - uy * vx;
-      for (const q of [a, b, c]) {
-        N[q] += nx;
-        N[q + 1] += ny;
-        N[q + 2] += nz;
-      }
+      N[a] += nx;
+      N[a + 1] += ny;
+      N[a + 2] += nz;
+      N[b] += nx;
+      N[b + 1] += ny;
+      N[b + 2] += nz;
+      N[c] += nx;
+      N[c + 1] += ny;
+      N[c + 2] += nz;
     }
     for (let i = 0; i < N.length; i += 3) {
-      const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1;
+      const l = Math.sqrt(N[i] * N[i] + N[i + 1] * N[i + 1] + N[i + 2] * N[i + 2]) || 1;
       N[i] /= l;
       N[i + 1] /= l;
       N[i + 2] /= l;
@@ -473,14 +554,109 @@ export function createMaker(root, stage, { reduced, finePointer, loadModel, floo
     return [y0, y1];
   }
 
-  /* ---- the chain ---- */
+  /* ---- the chain ----
+     Every step keeps its last result and is worked out again only when one of its own values, or a step before it, has
+     changed: turning one control then costs only the steps behind it. Nobody may write into the array a step returns. */
+  const steps = {};
+  function step(name, before, keys, make) {
+    const key = before + '|' + keys.map((k) => V[k]).join();
+    if (steps[name]?.key !== key) steps[name] = { key, out: make() };
+    return steps[name];
+  }
+  const MASK = ['mask_ymin', 'mask_ymax', 'mask_falloff'];
   function cook() {
+    const swirls = step(
+      'swirls',
+      '',
+      [
+        ...MASK,
+        'base_on',
+        'relief_gain',
+        'relief_size',
+        'swirl_twist',
+        'swirl_wave_amp',
+        'swirl_wave_freq',
+        'swirl_wave_phase',
+        'flow_amp',
+        'flow_freq',
+        'flow_seed',
+      ],
+      cookSwirls,
+    );
+    const { P, groove } = swirls.out;
+    const holes = step(
+      'holes',
+      swirls.key,
+      [
+        'gaps_on',
+        'gap_count',
+        'gap_size',
+        'gap_size_var',
+        'gap_stretch',
+        'gap_angle',
+        'gap_angle_jit',
+        'gap_grooves',
+        'gap_seed',
+      ],
+      () => {
+        cookHoles(P, groove, swirls.key);
+        return {};
+      },
+    );
+    const wall = step('wall', swirls.key, ['gaps_on', 'wall_thin'], () => cookWall(P));
+    const arms = step(
+      'arms',
+      wall.key,
+      [
+        'arms_on',
+        'arms_start',
+        'arms_blend',
+        'arms_stretch',
+        'arms_spread',
+        'arms_twist',
+        'arms_thick',
+        'arms_sway',
+        'arms_sway_freq',
+        'arms_var',
+        'arms_seed',
+      ],
+      () => cookArms(wall.out, wall.key),
+    );
+    const end = step(
+      'end',
+      arms.key,
+      [
+        'helix_on',
+        'twist_turns',
+        'twist_bias',
+        'taper_top',
+        'bulge',
+        'melt_on',
+        'melt_smooth',
+        'melt_dilate',
+        'drip_amp',
+        'drip_freq',
+        'drip_stretch',
+        'drip_seed',
+        'radial_scale',
+        'height_scale',
+      ],
+      () => cookEnd(arms.out, arms.key),
+    );
+    return { rest: swirls.out, holes: holes.out, P: end.out };
+  }
+  const bandMask = () => {
+    const y0 = V.mask_ymin,
+      y1 = V.mask_ymax,
+      fo = Math.max(0.01, V.mask_falloff);
+    return (y) => ss1(y0 - fo, y0, y) * (1 - ss1(y1, y1 + fo, y));
+  };
+  function cookSwirls() {
     const v = V,
       P = Float32Array.from(B);
     const y0 = v.mask_ymin,
       y1 = v.mask_ymax,
-      fo = Math.max(0.01, v.mask_falloff);
-    const M = (y) => ss1(y0 - fo, y0, y) * (1 - ss1(y1, y1 + fo, y));
+      M = bandMask();
     const groove = new Float32Array(nv);
     /* 1a swirl_depth: P += (sculpt - smoothed) * lerp(1, gain, m) */
     if (v.base_on) {
@@ -527,29 +703,33 @@ export function createMaker(root, stage, { reduced, finePointer, loadModel, floo
         P[q + 2] = r * Math.sin(a);
       }
     }
-    /* 1c gaps: scatter by groove density, cut in the unrolled (angle·R, y) plane */
-    gx.setTransform(1, 0, 0, 1, 0, 0);
-    gx.fillStyle = '#000';
-    gx.fillRect(0, 0, GM.width, GM.height);
-    gx.fillStyle = '#fff';
+    return { P, groove };
+  }
+  /* 1c gaps: scatter by groove density, cut in the unrolled (angle·R, y) plane */
+  function cookHoles(P, groove, before) {
+    const v = V;
+    clearHoles();
     if (v.gaps_on && v.gap_count > 0) {
-      const tri = IDX.length / 3,
-        cum = new Float64Array(tri + 1);
-      for (let t = 0; t < tri; t++) {
-        const a = IDX[t * 3],
-          b = IDX[t * 3 + 1],
-          c = IDX[t * 3 + 2];
-        let d = 0;
-        for (const p of [a, b, c]) {
-          const g = Math.min(1, Math.max(0, -groove[p] / 1.5));
-          d += M(P[p * 3 + 1]) * (1 - v.gap_grooves + v.gap_grooves * (0.02 + g * g));
+      const tri = IDX.length / 3;
+      const cum = step('density', before, ['gap_grooves'], () => {
+        const M = bandMask(),
+          cum = new Float64Array(tri + 1);
+        for (let t = 0; t < tri; t++) {
+          const a = IDX[t * 3],
+            b = IDX[t * 3 + 1],
+            c = IDX[t * 3 + 2];
+          let d = 0;
+          for (const p of [a, b, c]) {
+            const g = Math.min(1, Math.max(0, -groove[p] / 1.5));
+            d += M(P[p * 3 + 1]) * (1 - v.gap_grooves + v.gap_grooves * (0.02 + g * g));
+          }
+          const A3 = [P[b * 3] - P[a * 3], P[b * 3 + 1] - P[a * 3 + 1], P[b * 3 + 2] - P[a * 3 + 2]],
+            C3 = [P[c * 3] - P[a * 3], P[c * 3 + 1] - P[a * 3 + 1], P[c * 3 + 2] - P[a * 3 + 2]];
+          const ar = Math.hypot(A3[1] * C3[2] - A3[2] * C3[1], A3[2] * C3[0] - A3[0] * C3[2], A3[0] * C3[1] - A3[1] * C3[0]);
+          cum[t + 1] = cum[t] + (ar * d) / 3;
         }
-        const A3 = [P[b * 3] - P[a * 3], P[b * 3 + 1] - P[a * 3 + 1], P[b * 3 + 2] - P[a * 3 + 2]],
-          C3 = [P[c * 3] - P[a * 3], P[c * 3 + 1] - P[a * 3 + 1], P[c * 3 + 2] - P[a * 3 + 2]];
-        const ar = Math.hypot(A3[1] * C3[2] - A3[2] * C3[1], A3[2] * C3[0] - A3[0] * C3[2], A3[0] * C3[1] - A3[1] * C3[0]);
-        cum[t + 1] = cum[t] + (ar * d) / 3;
-      }
-      const C = [];
+        return cum;
+      }).out;
       let sd = v.gap_seed * 1.618 + 0.37;
       for (let g = 0; g < v.gap_count; g++) {
         let u = rnd(sd + g * 7.31) * cum[tri],
@@ -572,205 +752,228 @@ export function createMaker(root, stage, { reduced, finePointer, loadModel, floo
         const ps = Math.max(0.5, v.gap_size * (1 + v.gap_size_var * (rnd(g * 3.1 + 0.7 + sd) - 0.5) * 1.6)),
           an = ((v.gap_angle + v.gap_angle_jit * (rnd(g * 5.7 + 1.3 + sd) - 0.5) * 2) * Math.PI) / 180;
         const cu = Math.atan2(pz, px) * Rref;
-        for (const k of [-1, 0, 1])
-          C.push([
-            cu + k * 2 * Math.PI * Rref,
-            py,
-            ps,
-            Math.max(1e-3, v.gap_stretch),
-            Math.cos(an),
-            Math.sin(an),
-            ps * Math.max(1, v.gap_stretch),
-          ]);
-      }
-      const W = GM.width,
-        Hh = GM.height,
-        cw = 2 * Math.PI * Rref,
-        sx = W / cw,
-        sy = Hh / GY;
-      for (const c of C) {
-        if (c[0] < -Math.PI * Rref - c[6] || c[0] > Math.PI * Rref + c[6]) continue;
-        gx.save();
-        gx.translate((c[0] + Math.PI * Rref) * sx, (c[1] - GY0) * sy);
-        gx.scale(sx, sy);
-        gx.rotate(-Math.atan2(c[5], c[4]));
-        gx.beginPath();
-        gx.ellipse(0, 0, c[2], c[2] * c[3], 0, 0, Math.PI * 2);
-        gx.fill();
-        gx.restore();
+        const st = Math.max(1e-3, v.gap_stretch),
+          half = Math.PI * Rref,
+          R = ps * Math.max(1, st);
+        /* an opening on the seam shows on both sides of the map */
+        for (const k of [-1, 0, 1]) {
+          const u = cu + k * 2 * half;
+          if (u >= -half - R && u <= half + R) drawHole(u, py, ps, ps * st, Math.cos(an), Math.sin(an));
+        }
       }
     }
     gtex.needsUpdate = true;
-    restA.set(P);
-    if (v.gaps_on && v.wall_thin) {
-      const Nn = normals(P);
-      for (let i = 0; i < nv; i++) {
-        const q = i * 3,
-          m = M(P[q + 1]) * v.wall_thin;
-        P[q] -= Nn[q] * m;
-        P[q + 1] -= Nn[q + 1] * m;
-        P[q + 2] -= Nn[q + 2] * m;
-      }
+  }
+  function cookWall(P0) {
+    if (!V.gaps_on || !V.wall_thin) return P0;
+    const P = Float32Array.from(P0),
+      M = bandMask(),
+      Nn = normals(P);
+    for (let i = 0; i < nv; i++) {
+      const q = i * 3,
+        m = M(P[q + 1]) * V.wall_thin;
+      P[q] -= Nn[q] * m;
+      P[q + 1] -= Nn[q + 1] * m;
+      P[q + 2] -= Nn[q + 2] * m;
     }
-    /* 2 arms: pieces above the zone start, per-arm centre lines, then thickness/stretch/spread/twist/sway */
-    if (v.arms_on) {
-      const st = v.arms_start,
-        par = new Int32Array(nv).fill(-1),
-        inZ = new Uint8Array(nv);
-      const find = (x) => {
-        while (par[x] !== x) {
-          par[x] = par[par[x]];
-          x = par[x];
-        }
-        return x;
-      };
-      for (let t = 0; t < IDX.length; t += 3) {
-        const a = IDX[t],
-          b = IDX[t + 1],
-          c = IDX[t + 2];
-        if ((P[a * 3 + 1] + P[b * 3 + 1] + P[c * 3 + 1]) / 3 < st) continue;
-        for (const p of [a, b, c]) {
-          if (par[p] < 0) par[p] = p;
-          inZ[p] = 1;
-        }
-        const ra = find(a),
-          rb = find(b),
-          rc = find(c);
-        par[rb] = ra;
-        par[find(rc)] = ra;
+    return P;
+  }
+  /* 2 arms: pieces above the zone start and their centre lines ... */
+  function findArms(P) {
+    const st = V.arms_start,
+      par = new Int32Array(nv).fill(-1),
+      inZ = new Uint8Array(nv);
+    const find = (x) => {
+      while (par[x] !== x) {
+        par[x] = par[par[x]];
+        x = par[x];
       }
-      const cnt = new Map();
-      let np = 0;
-      for (let i = 0; i < nv; i++)
-        if (inZ[i]) {
-          np++;
-          const r = find(i);
-          let e = cnt.get(r);
-          if (!e) {
-            e = { n: 0, x: 0, z: 0 };
-            cnt.set(r, e);
+      return x;
+    };
+    for (let t = 0; t < IDX.length; t += 3) {
+      const a = IDX[t],
+        b = IDX[t + 1],
+        c = IDX[t + 2];
+      if ((P[a * 3 + 1] + P[b * 3 + 1] + P[c * 3 + 1]) / 3 < st) continue;
+      for (const p of [a, b, c]) {
+        if (par[p] < 0) par[p] = p;
+        inZ[p] = 1;
+      }
+      const ra = find(a),
+        rb = find(b),
+        rc = find(c);
+      par[rb] = ra;
+      par[find(rc)] = ra;
+    }
+    const cnt = new Map();
+    let np = 0;
+    for (let i = 0; i < nv; i++)
+      if (inZ[i]) {
+        np++;
+        const r = find(i);
+        let e = cnt.get(r);
+        if (!e) {
+          e = { n: 0, x: 0, z: 0 };
+          cnt.set(r, e);
+        }
+        e.n++;
+        e.x += P[i * 3];
+        e.z += P[i * 3 + 2];
+      }
+    const thr = Math.max(40, 0.02 * np);
+    let big = [...cnt.entries()].filter(([, e]) => e.n >= thr);
+    if (!big.length) big = [...cnt.entries()];
+    big.sort((A, B2) => Math.atan2(A[1].z, A[1].x) - Math.atan2(B2[1].z, B2[1].x));
+    const ang = big.map(([, e]) => Math.atan2(e.z, e.x)),
+      armOf = new Map();
+    big.forEach(([r], k) => armOf.set(r, k));
+    for (const [r, e] of cnt)
+      if (!armOf.has(r)) {
+        const a = Math.atan2(e.z, e.x);
+        let best = 1e9,
+          bi = 0;
+        ang.forEach((b, k) => {
+          let d = Math.abs(a - b);
+          d = Math.min(d, 2 * Math.PI - d);
+          if (d < best) {
+            best = d;
+            bi = k;
           }
-          e.n++;
-          e.x += P[i * 3];
-          e.z += P[i * 3 + 2];
+        });
+        armOf.set(r, bi);
+      }
+    const na = big.length,
+      NB = 48;
+    let zy1 = st + 1;
+    for (let i = 0; i < nv; i++) if (inZ[i] && P[i * 3 + 1] > zy1) zy1 = P[i * 3 + 1];
+    const L = Math.max(1e-3, zy1 - st),
+      bc = new Float32Array(na * NB * 3),
+      bn = new Float32Array(na * NB),
+      arm = new Int32Array(nv).fill(-1);
+    for (let i = 0; i < nv; i++)
+      if (inZ[i]) {
+        const a = armOf.get(find(i));
+        arm[i] = a;
+        const b = Math.min(NB - 1, Math.max(0, (((P[i * 3 + 1] - st) / L) * NB) | 0)),
+          o = a * NB + b;
+        bc[o * 3] += P[i * 3];
+        bc[o * 3 + 2] += P[i * 3 + 2];
+        bn[o]++;
+      }
+    for (let a = 0; a < na; a++) {
+      for (let b = 0; b < NB; b++) {
+        const o = a * NB + b;
+        if (bn[o] > 0) {
+          bc[o * 3] /= bn[o];
+          bc[o * 3 + 2] /= bn[o];
         }
-      const thr = Math.max(40, 0.02 * np);
-      let big = [...cnt.entries()].filter(([, e]) => e.n >= thr);
-      if (!big.length) big = [...cnt.entries()];
-      big.sort((A, B2) => Math.atan2(A[1].z, A[1].x) - Math.atan2(B2[1].z, B2[1].x));
-      const ang = big.map(([, e]) => Math.atan2(e.z, e.x)),
-        armOf = new Map();
-      big.forEach(([r], k) => armOf.set(r, k));
-      for (const [r, e] of cnt)
-        if (!armOf.has(r)) {
-          const a = Math.atan2(e.z, e.x);
-          let best = 1e9,
-            bi = 0;
-          ang.forEach((b, k) => {
-            let d = Math.abs(a - b);
-            d = Math.min(d, 2 * Math.PI - d);
-            if (d < best) {
-              best = d;
-              bi = k;
-            }
-          });
-          armOf.set(r, bi);
-        }
-      const na = big.length,
-        NB = 48;
-      let zy1 = st + 1;
-      for (let i = 0; i < nv; i++) if (inZ[i] && P[i * 3 + 1] > zy1) zy1 = P[i * 3 + 1];
-      const L = Math.max(1e-3, zy1 - st),
-        bc = new Float32Array(na * NB * 3),
-        bn = new Float32Array(na * NB),
-        arm = new Int32Array(nv).fill(-1);
-      for (let i = 0; i < nv; i++)
-        if (inZ[i]) {
-          const a = armOf.get(find(i));
-          arm[i] = a;
-          const b = Math.min(NB - 1, Math.max(0, (((P[i * 3 + 1] - st) / L) * NB) | 0)),
-            o = a * NB + b;
-          bc[o * 3] += P[i * 3];
-          bc[o * 3 + 2] += P[i * 3 + 2];
-          bn[o]++;
-        }
-      for (let a = 0; a < na; a++) {
+      }
+      for (let pass = 0; pass < 2; pass++)
         for (let b = 0; b < NB; b++) {
-          const o = a * NB + b;
-          if (bn[o] > 0) {
-            bc[o * 3] /= bn[o];
-            bc[o * 3 + 2] /= bn[o];
+          const j = pass ? NB - 1 - b : b,
+            n = pass ? j + 1 : j - 1,
+            o = a * NB + j,
+            on = a * NB + n;
+          if (bn[o] === 0 && n >= 0 && n < NB && bn[on] > 0) {
+            bc[o * 3] = bc[on * 3];
+            bc[o * 3 + 2] = bc[on * 3 + 2];
+            bn[o] = 0.5;
           }
         }
-        for (let pass = 0; pass < 2; pass++)
-          for (let b = 0; b < NB; b++) {
-            const j = pass ? NB - 1 - b : b,
-              n = pass ? j + 1 : j - 1,
-              o = a * NB + j,
-              on = a * NB + n;
-            if (bn[o] === 0 && n >= 0 && n < NB && bn[on] > 0) {
-              bc[o * 3] = bc[on * 3];
-              bc[o * 3 + 2] = bc[on * 3 + 2];
-              bn[o] = 0.5;
-            }
-          }
+    }
+    return { arm, bc, L, NB, na };
+  }
+  /* ... then thickness/stretch/spread/twist/sway */
+  function cookArms(P0, before) {
+    const v = V;
+    if (!v.arms_on) return P0;
+    const { arm, bc, L, NB, na } = step('tendrils', before, ['arms_start'], () => findArms(P0)).out;
+    const P = Float32Array.from(P0),
+      st = v.arms_start,
+      sd = v.arms_seed,
+      bl = Math.max(0.1, v.arms_blend);
+    const vary = (f, o) => Array.from({ length: na }, (_, a) => 1 + v.arms_var * (rnd(a * f + sd + o) - 0.5) * 2),
+      K1 = vary(13.1, 0),
+      K2 = vary(7.7, 3),
+      K3 = vary(3.3, 9);
+    for (let i = 0; i < nv; i++) {
+      const a = arm[i];
+      if (a < 0) continue;
+      const q = i * 3;
+      let x = P[q],
+        y = P[q + 1],
+        z = P[q + 2];
+      const w = ss1(st, st + bl, y);
+      if (w <= 0) continue;
+      const k1 = K1[a],
+        k2 = K2[a],
+        k3 = K3[a];
+      const tb = Math.min(NB - 1, Math.max(0, ((y - st) / L) * NB - 0.5)),
+        b0 = Math.floor(tb),
+        b1 = Math.min(b0 + 1, NB - 1),
+        f = tb - b0,
+        o0 = (a * NB + b0) * 3,
+        o1 = (a * NB + b1) * 3;
+      const cx = bc[o0] + (bc[o1] - bc[o0]) * f,
+        cz = bc[o0 + 2] + (bc[o1 + 2] - bc[o0 + 2]) * f;
+      x += (x - cx) * (v.arms_thick - 1) * w;
+      z += (z - cz) * (v.arms_thick - 1) * w;
+      const hy = Math.max(0, y - st),
+        t = hy / L;
+      y += hy * (v.arms_stretch * k1 - 1) * w;
+      const r = v.arms_spread ? Math.sqrt(x * x + z * z) : 0;
+      if (r > 1e-6) {
+        const s = (v.arms_spread * k2 * hy * w) / r;
+        x += x * s;
+        z += z * s;
       }
-      const sd = v.arms_seed,
-        bl = Math.max(0.1, v.arms_blend);
-      for (let i = 0; i < nv; i++) {
-        const a = arm[i];
-        if (a < 0) continue;
-        const q = i * 3;
-        let x = P[q],
-          y = P[q + 1],
-          z = P[q + 2];
-        const w = ss1(st, st + bl, y);
-        if (w <= 0) continue;
-        const k1 = 1 + v.arms_var * (rnd(a * 13.1 + sd) - 0.5) * 2,
-          k2 = 1 + v.arms_var * (rnd(a * 7.7 + sd + 3) - 0.5) * 2,
-          k3 = 1 + v.arms_var * (rnd(a * 3.3 + sd + 9) - 0.5) * 2;
-        const tb = Math.min(NB - 1, Math.max(0, ((y - st) / L) * NB - 0.5)),
-          b0 = Math.floor(tb),
-          b1 = Math.min(b0 + 1, NB - 1),
-          f = tb - b0,
-          o0 = (a * NB + b0) * 3,
-          o1 = (a * NB + b1) * 3;
-        const cx = bc[o0] + (bc[o1] - bc[o0]) * f,
-          cz = bc[o0 + 2] + (bc[o1 + 2] - bc[o0 + 2]) * f;
-        x += (x - cx) * (v.arms_thick - 1) * w;
-        z += (z - cz) * (v.arms_thick - 1) * w;
-        const hy = Math.max(0, y - st),
-          t = hy / L;
-        y += hy * (v.arms_stretch * k1 - 1) * w;
-        const r = Math.hypot(x, z);
-        if (r > 1e-6) {
-          const s = (v.arms_spread * k2 * hy * w) / r;
-          x += x * s;
-          z += z * s;
-        }
+      if (v.arms_twist) {
         const an = ((v.arms_twist * k3 * Math.PI) / 180) * t * w,
           ca = Math.cos(an),
           sa = Math.sin(an);
         [x, z] = [x * ca - z * sa, x * sa + z * ca];
+      }
+      if (v.arms_sway) {
         const sw = on3(a * 5.31 + sd, (P[q + 1] / 1000) * v.arms_sway_freq, 0, 2);
         x += sw[0] * v.arms_sway * t * w;
         z += sw[2] * v.arms_sway * t * w;
-        P[q] = x;
-        P[q + 1] = y;
-        P[q + 2] = z;
       }
+      P[q] = x;
+      P[q + 1] = y;
+      P[q + 2] = z;
     }
-    /* 3 helix twist + taper + bulge */
+    return P;
+  }
+  /* 3 helix twist + taper + bulge, 4 melt, then the placement: always written into the same array */
+  let endP;
+  function cookEnd(P0, before) {
+    const v = V,
+      M = bandMask();
+    if (!endP || endP.length !== P0.length) endP = new Float32Array(P0.length);
+    const P = endP;
+    P.set(P0);
     if (v.helix_on) {
-      const [b0, b1] = bbox(P),
-        H = Math.max(1, b1 - b0);
+      /* mask, height and height to the power of the bias stay the same while the twist turns */
+      const { m, h, hb } = step('heights', before, [...MASK, 'twist_bias'], () => {
+        const [b0, b1] = bbox(P0),
+          H = Math.max(1, b1 - b0),
+          m = new Float64Array(nv),
+          h = new Float64Array(nv),
+          hb = new Float64Array(nv);
+        for (let i = 0; i < nv; i++) {
+          const y = P0[i * 3 + 1];
+          m[i] = M(y);
+          h[i] = (y - b0) / H;
+          hb[i] = Math.pow(Math.max(0, h[i]), v.twist_bias) * m[i];
+        }
+        return { m, h, hb };
+      }).out;
+      const turn = 2 * Math.PI * v.twist_turns,
+        flare = v.taper_top !== 1 || v.bulge;
       for (let i = 0; i < nv; i++) {
         const q = i * 3,
-          m = M(P[q + 1]),
-          h = (P[q + 1] - b0) / H,
-          an = 2 * Math.PI * v.twist_turns * Math.pow(Math.max(0, h), v.twist_bias) * m;
-        let sc = 1 + (v.taper_top - 1) * h + v.bulge * Math.sin(h * Math.PI);
-        sc = 1 + (sc - 1) * m;
+          an = turn * hb[i],
+          sc = flare ? 1 + ((v.taper_top - 1) * h[i] + v.bulge * Math.sin(h[i] * Math.PI)) * m[i] : 1;
         const c = Math.cos(an),
           s = Math.sin(an),
           x = P[q],
@@ -800,12 +1003,13 @@ export function createMaker(root, stage, { reduced, finePointer, loadModel, floo
       }
     }
     /* placement: radial + height scale */
-    for (let i = 0; i < nv; i++) {
-      const q = i * 3;
-      Q[q] *= v.radial_scale;
-      Q[q + 2] *= v.radial_scale;
-      Q[q + 1] *= v.height_scale;
-    }
+    if (v.radial_scale !== 1 || v.height_scale !== 1)
+      for (let i = 0; i < nv; i++) {
+        const q = i * 3;
+        Q[q] *= v.radial_scale;
+        Q[q + 2] *= v.radial_scale;
+        Q[q + 1] *= v.height_scale;
+      }
     return Q;
   }
 
@@ -813,7 +1017,7 @@ export function createMaker(root, stage, { reduced, finePointer, loadModel, floo
   const mkVS = `attribute vec3 rest;varying vec3 vR;varying vec3 vP;varying vec3 vN;varying vec3 vV;
 void main(){vR=rest;vP=position;vec4 mv=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vV=-mv.xyz;gl_Position=projectionMatrix*mv;}`;
   const mkFS = `precision highp float;uniform sampler2D gmask;varying vec3 vR;varying vec3 vP;varying vec3 vN;varying vec3 vV;
-uniform float gapOn,perfOn,louvOn,latOn,y0,y1,fo,by0,by1,rs,hs;
+uniform float gapOn,perfOn,louvOn,latOn,latY,y0,y1,fo,by0,by1,rs,hs;
 uniform float cellF,strutW,cellS,cellSeed,finN,finW,spN,spW,tilt,cage,strutR;
 ${ramp}
 vec2 h2(vec2 p){p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));return fract(sin(p)*43758.5453);}
@@ -822,7 +1026,7 @@ void main(){
  /* every cut returns a signed value (<0 keep, >0 cut). Edges are antialiased in screen space, rims are a constant ~2 px,
     and patterns finer than the screen can resolve fade to shading instead of shredding into noise. */
  float cov=1.,rim=0.,shade=0.;
- if(gapOn>.5){vec2 gu=vec2(atan(vR.z,vR.x)/6.2831853+.5,1.-(vR.y+60.)/960.);float g=0.;
+ if(gapOn>.5){vec2 gu=vec2(atan(vR.z,vR.x)/6.2831853+.5,(vR.y+60.)/960.);float g=0.;
   for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)g+=texture2D(gmask,gu+vec2(float(i),float(j))*.0012).r;g/=9.;
   float val=g-.5,w=max(fwidth(val),1e-4);cov=min(cov,1.-smoothstep(-w*.7,w*.7,val));rim=max(rim,1.-smoothstep(w*.5,w*2.2,-val));}
  float r=length(p.xz),ang=atan(p.z,p.x),ang2=atan(-p.z,-p.x);
@@ -839,7 +1043,7 @@ void main(){
   float lodF=smoothstep(3.,8.,1./max(fwidth(u),1e-4)),lod=min(lodF,lodS);
   float keep=min(dF-finW,dS-spW),w=max(fwidth(keep),1e-3);
   float c=1.-smoothstep(-w*.7,w*.7,keep);cov=min(cov,mix(1.,c,lod));shade=max(shade,(1.-lod)*(1.-c));rim=max(rim,lod*(1.-smoothstep(w*.5,w*2.2,-keep)));}
- if(latOn>.5&&m>.5)discard;
+ if(latOn>.5&&vP.y<latY)discard;
  if(cov<.02)discard;
  vec3 n=normalize(vN);vec3 v=normalize(vV);
  /* a cut exposes the inside of the wall: draw it as a flat solid section, so holes read as cuts through material */
@@ -848,7 +1052,7 @@ void main(){
  vec3 col=ramp(clamp(dd*.85+ff*.3-.2,0.,1.));col*=1.-.45*shade;col=mix(col,vec3(.05,.03,.16),rim*.8);
  gl_FragColor=vec4(col,cov);}`;
   const U = { gmask: { value: gtex } };
-  for (const k of 'gapOn perfOn louvOn latOn y0 y1 fo by0 by1 rs hs cellF strutW cellS cellSeed finN finW spN spW tilt cage strutR'.split(
+  for (const k of 'gapOn perfOn louvOn latOn latY y0 y1 fo by0 by1 rs hs cellF strutW cellS cellSeed finN finW spN spW tilt cage strutR'.split(
     ' ',
   ))
     U[k] = { value: 0 };
@@ -867,27 +1071,38 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
     fragmentShader: strutShader,
     uniforms: { mode: { value: 0 }, heat: { value: 0 }, amp: { value: 0 }, time: { value: 0 } },
   });
+  /* the height the cage reaches, in mm on the finished sleeve */
+  const latticeTop = (b0, b1) => (V.lattice_top >= 1 ? 1e6 : b0 + (b1 - b0) * V.lattice_top);
   const cylG = new THREE.CylinderGeometry(1, 1, 1, 7, 1, true),
-    sphG = new THREE.SphereGeometry(1, 8, 6);
+    sphG = new THREE.SphereGeometry(1, ...(light ? [6, 4] : [8, 6]));
+  /* on screen the joints are about two pixels wide and need fewer faces; the STL takes the round ones */
+  const dotG = new THREE.SphereGeometry(1, 6, 4);
   let struts = null,
-    joints = null,
-    nStruts = 0;
-  function clearLattice() {
-    for (const o of [struts, joints])
-      if (o) {
-        scene.remove(o);
-        o.dispose();
+    joints = null;
+  /* the same two sets of instances are filled again at every change, and only grow */
+  function instances(old, geometry, stl, n) {
+    let im = old;
+    if (!im || im.instanceMatrix.count < n) {
+      if (im) {
+        scene.remove(im);
+        im.dispose();
       }
-    struts = joints = null;
-    nStruts = 0;
+      im = new THREE.InstancedMesh(geometry, strutMat, Math.ceil(n * 1.3));
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      im.frustumCulled = false;
+      im.userData.stl = stl;
+      scene.add(im);
+    }
+    im.count = n;
+    im.visible = n > 0;
+    im.instanceMatrix.clearUpdateRanges();
+    im.instanceMatrix.addUpdateRange(0, n * 16);
+    im.instanceMatrix.needsUpdate = true;
+    return im;
   }
   function buildLattice(P) {
-    clearLattice();
+    for (const im of [struts, joints]) if (im) im.visible = !!(im.count = 0);
     if (!V.lattice_on) return;
-    const hs = V.height_scale,
-      fo = Math.max(0.01, V.mask_falloff) * hs,
-      ry0 = V.mask_ymin * hs,
-      ry1 = V.mask_ymax * hs;
     const [b0, b1] = bbox(P),
       TB = 240,
       YS = 3,
@@ -899,39 +1114,38 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
         x = P[q],
         y = P[q + 1],
         z = P[q + 2],
-        r = Math.hypot(x, z);
+        r = Math.sqrt(x * x + z * z);
       const ti = ((Math.floor(((Math.atan2(z, x) + Math.PI) / (2 * Math.PI)) * TB) % TB) + TB) % TB,
         yi = Math.floor((y - b0) / YS),
         o = yi * TB + ti;
       if (r > map[o]) map[o] = r;
     }
     const at = (t, y) => map[y * TB + (((t % TB) + TB) % TB)];
-    for (let pass = 0; pass < 6; pass++) {
-      const nx = map.slice();
-      for (let y = 0; y < YB; y++)
-        for (let t = 0; t < TB; t++) {
-          if (map[y * TB + t]) continue;
-          let s = 0,
-            n = 0;
-          for (const [dt, dy] of [
-            [1, 0],
-            [-1, 0],
-            [0, 1],
-            [0, -1],
-            [2, 0],
-            [-2, 0],
-          ]) {
-            const yy = y + dy;
-            if (yy < 0 || yy >= YB) continue;
-            const v = at(t + dt, yy);
-            if (v) {
-              s += v;
-              n++;
-            }
+    /* bins without a vertex take the mean of their neighbours, six rounds outwards */
+    let empty = [];
+    for (let o = 0; o < map.length; o++) if (!map[o]) empty.push(o);
+    for (let pass = 0; pass < 6 && empty.length; pass++) {
+      const left = [],
+        found = [];
+      for (const o of empty) {
+        const t = o % TB,
+          y = (o - t) / TB;
+        let s = 0,
+          n = 0;
+        for (let k = 0; k < 6; k++) {
+          const yy = k === 2 ? y + 1 : k === 3 ? y - 1 : y;
+          if (yy < 0 || yy >= YB) continue;
+          const v = at(k === 0 ? t + 1 : k === 1 ? t - 1 : k === 4 ? t + 2 : k === 5 ? t - 2 : t, yy);
+          if (v) {
+            s += v;
+            n++;
           }
-          if (n) nx[y * TB + t] = s / n;
         }
-      map.set(nx);
+        if (n) found.push(o, s / n);
+        else left.push(o);
+      }
+      for (let k = 0; k < found.length; k += 2) map[found[k]] = found[k + 1];
+      empty = left;
     }
     let rs = 0,
       rn = 0;
@@ -944,65 +1158,87 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
     const cell = Math.max(4, V.cage_cell),
       nC = Math.max(8, Math.round((2 * Math.PI * Ravg) / cell)),
       dy = cell * 0.866;
-    const ya = Math.max(b0 + 1, ry0),
-      yb = Math.min(b1 - 1, ry1 + fo),
+    const ya = b0 + 1,
+      /* one row into the wall above, so the two hold together */
+      yb = Math.min(b1 - 1, latticeTop(b0, b1) + dy),
       rows = Math.max(0, Math.floor((yb - ya) / dy) + 1);
-    const node = [];
+    /* one node per angle and row, a missing one has no radius; then a strut to the next in the row and two up to the next row */
+    const X = new Float64Array(rows * nC),
+      Z = new Float64Array(rows * nC),
+      has = new Uint8Array(rows * nC),
+      sr = V.strut_r;
+    let nj = 0,
+      ns = 0;
     for (let j = 0; j < rows; j++) {
-      const y = ya + j * dy,
-        yi = Math.min(YB - 1, Math.max(0, Math.round((y - b0) / YS)));
-      const row = [];
+      const yi = Math.min(YB - 1, Math.max(0, Math.round((ya + j * dy - b0) / YS)));
       for (let i = 0; i < nC; i++) {
         const th = ((i + (j & 1) * 0.5) / nC) * 2 * Math.PI - Math.PI,
-          ti = Math.floor(((th + Math.PI) / (2 * Math.PI)) * TB),
-          r = at(ti, yi);
-        row.push(r > 1 ? new THREE.Vector3(r * Math.cos(th), y, r * Math.sin(th)) : null);
+          r = at(Math.floor(((th + Math.PI) / (2 * Math.PI)) * TB), yi),
+          o = j * nC + i;
+        if (r <= 1) continue;
+        has[o] = 1;
+        nj++;
+        X[o] = r * Math.cos(th);
+        Z[o] = r * Math.sin(th);
       }
-      node.push(row);
     }
-    const E = [];
-    for (let j = 0; j < rows; j++)
+    if (!nj) return;
+    struts = instances(struts, cylG, cylG, nj * 3);
+    joints = instances(joints, dotG, sphG, nj);
+    const A = struts.instanceMatrix.array,
+      J = joints.instanceMatrix.array,
+      jr = sr * 1.2;
+    /* a cylinder that stood upright, tipped the shortest way into the line from a to b */
+    const strut = (a, b, y, up) => {
+      if (!has[b]) return;
+      let dx = X[b] - X[a],
+        dz = Z[b] - Z[a];
+      const L = Math.sqrt(dx * dx + up * up + dz * dz),
+        c = up / L,
+        o = ns++ * 16;
+      dx /= L;
+      dz /= L;
+      const k = 1 / (1 + c);
+      A[o] = (c + k * dz * dz) * sr;
+      A[o + 1] = -dx * sr;
+      A[o + 2] = -k * dx * dz * sr;
+      A[o + 3] = 0;
+      A[o + 4] = dx * L;
+      A[o + 5] = c * L;
+      A[o + 6] = dz * L;
+      A[o + 7] = 0;
+      A[o + 8] = -k * dx * dz * sr;
+      A[o + 9] = -dz * sr;
+      A[o + 10] = (c + k * dx * dx) * sr;
+      A[o + 11] = 0;
+      A[o + 12] = (X[a] + X[b]) / 2;
+      A[o + 13] = y + up / 2;
+      A[o + 14] = (Z[a] + Z[b]) / 2;
+      A[o + 15] = 1;
+    };
+    let q = 0;
+    for (let j = 0; j < rows; j++) {
+      const y = ya + j * dy,
+        side = j & 1 ? 1 : -1;
       for (let i = 0; i < nC; i++) {
-        const a = node[j][i];
-        if (!a) continue;
-        const c1 = node[j][(i + 1) % nC];
-        if (c1) E.push([a, c1]);
+        const o = j * nC + i;
+        if (!has[o]) continue;
+        J.fill(0, q, q + 16);
+        J[q] = J[q + 5] = J[q + 10] = jr;
+        J[q + 12] = X[o];
+        J[q + 13] = y;
+        J[q + 14] = Z[o];
+        J[q + 15] = 1;
+        q += 16;
+        strut(o, j * nC + ((i + 1) % nC), y, 0);
         if (j + 1 < rows) {
-          const up = node[j + 1];
-          const d1 = up[i],
-            d2 = up[(((i + (j & 1 ? 1 : -1)) % nC) + nC) % nC];
-          if (d1) E.push([a, d1]);
-          if (d2) E.push([a, d2]);
+          strut(o, o + nC, y, dy);
+          strut(o, (j + 1) * nC + ((i + side + nC) % nC), y, dy);
         }
       }
-    if (!E.length) return;
-    const sr = V.strut_r,
-      m4 = new THREE.Matrix4(),
-      qq = new THREE.Quaternion(),
-      UP = new THREE.Vector3(0, 1, 0),
-      dv = new THREE.Vector3(),
-      mid = new THREE.Vector3(),
-      sc = new THREE.Vector3();
-    struts = new THREE.InstancedMesh(cylG, strutMat, E.length);
-    E.forEach(([a, c], k) => {
-      dv.subVectors(c, a);
-      const L = dv.length();
-      mid.addVectors(a, c).multiplyScalar(0.5);
-      qq.setFromUnitVectors(UP, dv.multiplyScalar(1 / L));
-      sc.set(sr, L, sr);
-      m4.compose(mid, qq, sc);
-      struts.setMatrixAt(k, m4);
-    });
-    const J = node.flat().filter(Boolean);
-    joints = new THREE.InstancedMesh(sphG, strutMat, J.length);
-    qq.identity();
-    sc.setScalar(sr * 1.2);
-    J.forEach((p, k) => {
-      m4.compose(p, qq, sc);
-      joints.setMatrixAt(k, m4);
-    });
-    scene.add(struts, joints);
-    nStruts = E.length;
+    }
+    struts.count = ns;
+    struts.visible = ns > 0;
   }
 
   /* ---- viewer ---- */
@@ -1039,79 +1275,83 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
   $('in').addEventListener('click', () => zoomBy(0.72));
   $('out').addEventListener('click', () => zoomBy(1.38));
   let dirty = false,
-    busy = false,
     framed = false,
-    lastApply = 0;
+    shown = {},
+    size = '';
   function req() {
     dirty = true;
   }
   function apply() {
     if (!geo) return;
-    busy = true;
-    view.classList.add('is-busy');
-    setTimeout(() => {
-      const t0 = performance.now();
-      const P = cook();
+    const { rest, P } = cook();
+    /* only what changed goes to the graphics chip */
+    if (shown.rest !== rest) {
+      restA.set(rest.P);
+      geo.attributes.rest.needsUpdate = true;
+      shown.rest = rest;
+    }
+    const moved = shown.key !== steps.end.key;
+    if (moved) {
       geo.attributes.position.array.set(P);
       geo.attributes.position.needsUpdate = true;
-      geo.attributes.rest.needsUpdate = true;
-      geo.computeVertexNormals();
-      geo.computeBoundingSphere();
-      buildLattice(P);
-      const [b0, b1] = bbox(P);
+      normals(P, geo.attributes.normal.array);
+      geo.attributes.normal.needsUpdate = true;
+      shown.key = steps.end.key;
+      shown.box = bbox(P);
       let w = 0;
-      for (let i = 0; i < nv; i++) w = Math.max(w, Math.hypot(P[i * 3], P[i * 3 + 2]));
-      U.gapOn.value = V.gaps_on;
-      U.perfOn.value = V.perf_on;
-      U.louvOn.value = V.louv_on;
-      U.latOn.value = V.lattice_on;
-      U.y0.value = V.mask_ymin;
-      U.y1.value = V.mask_ymax;
-      U.fo.value = Math.max(0.01, V.mask_falloff);
-      U.by0.value = b0 / V.height_scale;
-      U.by1.value = b1 / V.height_scale;
-      U.rs.value = V.radial_scale;
-      U.hs.value = V.height_scale;
-      U.cellF.value = V.cell_freq;
-      U.strutW.value = V.strut_w;
-      U.cellS.value = V.cell_stretch;
-      U.cellSeed.value = V.cell_seed;
-      U.finN.value = V.fin_count;
-      U.finW.value = V.fin_w;
-      U.spN.value = V.spine_count;
-      U.spW.value = V.spine_w;
-      U.tilt.value = V.fin_tilt;
-      U.cage.value = V.cage_cell;
-      U.strutR.value = V.strut_r;
-      const on = ST.filter((s) => s.tog && V[s.tog]).length;
-      stat.innerHTML = `<b>${Math.round(b1 - b0)} mm</b>tall · Ø ${Math.round(w * 2)} mm<br>base: ${BASES[baseKey].label} · ${on} of 8 stages on${nStruts ? ` · ${nStruts.toLocaleString('en-US')} struts` : ''} · cooked in ${Math.round(performance.now() - t0)} ms`;
-      const mid = (b1 + b0) / 2;
-      if (!framed) {
-        framed = true;
-        const d = 1.32 * Math.max((b1 - b0) / 2 / Math.tan(THREE.MathUtils.degToRad(13)), 400);
-        cam.position.set(d * 0.3, mid + d * 0.12, d * 0.95);
-        ctl.target.set(0, mid, 0);
-        ctl.update();
-      } else {
-        const dy = mid - ctl.target.y;
-        ctl.target.y += dy;
-        cam.position.y += dy;
-        ctl.update();
-      }
-      busy = false;
-      view.classList.remove('is-busy');
-    }, 16);
+      for (let i = 0; i < P.length; i += 3) w = Math.max(w, P[i] * P[i] + P[i + 2] * P[i + 2]);
+      shown.w = Math.sqrt(w);
+    }
+    const cage = ['lattice_on', 'lattice_top', 'cage_cell', 'strut_r'].map((k) => V[k]).join();
+    if (moved || shown.cage !== cage) buildLattice(P);
+    shown.cage = cage;
+    const [b0, b1] = shown.box,
+      w = shown.w;
+    U.gapOn.value = V.gaps_on;
+    U.perfOn.value = V.perf_on;
+    U.louvOn.value = V.louv_on;
+    U.latOn.value = V.lattice_on;
+    U.latY.value = latticeTop(b0, b1);
+    U.y0.value = V.mask_ymin;
+    U.y1.value = V.mask_ymax;
+    U.fo.value = Math.max(0.01, V.mask_falloff);
+    U.by0.value = b0 / V.height_scale;
+    U.by1.value = b1 / V.height_scale;
+    U.rs.value = V.radial_scale;
+    U.hs.value = V.height_scale;
+    U.cellF.value = V.cell_freq;
+    U.strutW.value = V.strut_w;
+    U.cellS.value = V.cell_stretch;
+    U.cellSeed.value = V.cell_seed;
+    U.finN.value = V.fin_count;
+    U.finW.value = V.fin_w;
+    U.spN.value = V.spine_count;
+    U.spW.value = V.spine_w;
+    U.tilt.value = V.fin_tilt;
+    U.cage.value = V.cage_cell;
+    U.strutR.value = V.strut_r;
+    const now = `<b>${Math.round(b1 - b0)} mm</b>tall · Ø ${Math.round(w * 2)} mm`;
+    if (now !== size) stat.innerHTML = size = now;
+    const mid = (b1 + b0) / 2;
+    if (!framed) {
+      framed = true;
+      const d = 1.12 * (TALLEST / 2 / Math.tan(THREE.MathUtils.degToRad(13)));
+      cam.position.set(d * 0.3, mid + d * 0.12, d * 0.95);
+      ctl.target.set(0, mid, 0);
+      ctl.update();
+    } else {
+      const dy = mid - ctl.target.y;
+      ctl.target.y += dy;
+      cam.position.y += dy;
+      ctl.update();
+    }
   }
-  const BASES = { final: { url: 'hi/final', label: 'final sleeve' }, bare: { url: 'hi/e1', label: 'original sculpt' } };
-  let baseKey = 'final',
-    baseTok = 0;
-  function setBase(k) {
-    baseKey = k;
-    const tok = ++baseTok;
+  /* room for the longest tendrils, in mm */
+  const TALLEST = 860;
+  function load() {
     view.classList.add('is-busy');
-    loadModel(BASES[k].url)
+    loadModel('hi/final')
       .then((g) => {
-        if (tok !== baseTok) return;
         nv = g.attributes.position.count;
         B = Float32Array.from(g.attributes.position.array);
         IDX = Uint16Array.from(g.index.array);
@@ -1139,13 +1379,17 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
         geo.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(B), 3));
         restA = new Float32Array(nv * 3);
         geo.setAttribute('rest', new THREE.BufferAttribute(restA, 3));
+        geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+        for (const k of ['position', 'normal']) geo.attributes[k].setUsage(THREE.DynamicDrawUsage);
         geo.setIndex(new THREE.BufferAttribute(IDX, 1));
         if (!mesh) {
           mesh = new THREE.Mesh(geo, mkMat);
+          mesh.frustumCulled = false;
           scene.add(mesh);
         } else mesh.geometry = geo;
         view.classList.add('is-ready');
         apply();
+        view.classList.remove('is-busy');
       })
       .catch(() => {
         view.querySelector('.tx-load').textContent = 'The base mesh could not be loaded';
@@ -1155,7 +1399,7 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
   /* ---- export STL: the cooked sleeve as it stands, in millimetres ---- */
   const fr1 = (x) => x - Math.floor(x);
   const h2 = (x, y) => [fr1(Math.sin(x * 127.1 + y * 311.7) * 43758.5453), fr1(Math.sin(x * 269.5 + y * 183.3) * 43758.5453)];
-  function keepTri(cx, cy, cz, rx, ry, rz, gimg) {
+  function keepTri(cx, cy, cz, rx, ry, rz, gimg, latY) {
     const rs = V.radial_scale,
       hs = V.height_scale,
       px = cx / rs,
@@ -1169,10 +1413,10 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
     const m = sm(V.mask_ymin - fo, V.mask_ymin, py) * (1 - sm(V.mask_ymax, V.mask_ymax + fo, py));
     if (V.gaps_on && gimg) {
       const u = Math.atan2(rz, rx) / (2 * Math.PI) + 0.5,
-        v = 1 - (ry + 60) / 960;
+        v = (ry + 60) / 960;
       const ix = Math.min(GS - 1, Math.max(0, Math.floor(u * GS))),
         iy = Math.min(GS - 1, Math.max(0, Math.floor(v * GS)));
-      if (gimg[(iy * GS + ix) * 4] > 127) return false;
+      if (gimg[iy * GS + ix] > 127) return false;
     }
     const r = Math.hypot(px, pz),
       ang = Math.atan2(pz, px);
@@ -1215,16 +1459,19 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
       }
       if (Math.min(dF - V.fin_w, dS - V.spine_w) > 0) return false;
     }
-    if (V.lattice_on && m > 0.5) return false;
+    if (V.lattice_on && cy < latY) return false;
     return true;
   }
   function buildSTL() {
     const P = geo.attributes.position.array,
       R = restA,
       /* room for every triangle at once: a list that grows is copied again and again */
-      tris = new Float64Array(IDX.length * 3 + [struts, joints].reduce((s, im) => s + (im ? im.count * im.geometry.index.count * 3 : 0), 0));
+      tris = new Float64Array(
+        IDX.length * 3 + [struts, joints].reduce((s, im) => s + (im ? im.count * im.userData.stl.index.count * 3 : 0), 0),
+      );
     let nt = 0;
-    const gimg = V.gaps_on ? gx.getImageData(0, 0, GS, GS).data : null;
+    const latY = latticeTop(...bbox(P));
+    const gimg = V.gaps_on ? gmap : null;
     for (let t = 0; t < IDX.length; t += 3) {
       const a = IDX[t] * 3,
         b = IDX[t + 1] * 3,
@@ -1238,6 +1485,7 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
           (R[a + 1] + R[b + 1] + R[c + 1]) / 3,
           (R[a + 2] + R[b + 2] + R[c + 2]) / 3,
           gimg,
+          latY,
         )
       )
         continue;
@@ -1248,7 +1496,7 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
       m4 = new THREE.Matrix4();
     for (const im of [struts, joints]) {
       if (!im) continue;
-      const g = im.geometry,
+      const g = im.userData.stl,
         pp = g.attributes.position,
         ix = g.index;
       for (let k = 0; k < im.count; k++) {
@@ -1304,7 +1552,7 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
       url = URL.createObjectURL(new Blob([buf], { type: 'model/stl' })),
       a = document.createElement('a');
     a.href = url;
-    a.download = `torxa_sleeve_${baseKey}.stl`;
+    a.download = `torxa_sleeve.stl`;
     document.body.append(a);
     a.click();
     a.remove();
@@ -1317,12 +1565,12 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
 
   stage.add({
     canvas,
-    near: () => setBase('final'),
+    near: load,
     ready: () => !!mesh,
     draw(renderer, w, h, now, dt) {
-      if (dirty && !busy && now - lastApply > (light ? 160 : 90)) {
+      if (roll && mesh) rolling(dt);
+      if (dirty && mesh) {
         dirty = false;
-        lastApply = now;
         apply();
       }
       cam.aspect = w / h;

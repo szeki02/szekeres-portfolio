@@ -52,9 +52,9 @@ document.addEventListener('click', (e) => {
     : $(id);
   if (target === null) return;
   e.preventDefault();
-  // a project picked from the menu lands on its opening screen already unfolded: the end of its pin,
+  // a project picked from the menu or from a skill lands on its opening screen already unfolded: the end of its pin,
   // read again on every use because the page above it can still grow
-  const opener = a.matches('.cm-item') && openers.get(target);
+  const opener = a.matches('.cm-item, .meter__links a') && openers.get(target);
   const spot = () => (opener ? opener.start + (opener.end - opener.start) * OPENER_FULL : target);
   const off = () => (opener ? window.scrollY - spot() : target.getBoundingClientRect().top);
   document.body.classList.remove('menu-open');
@@ -684,9 +684,9 @@ function initCubeMenu() {
         els[i].classList.toggle('is-left', s < 0);
         els[i].classList.toggle('is-low', ly[i] > H * 0.55);
         els[i].style.transform = `translate(${cx}px, ${ly[i]}px) translate(${s < 0 ? -100 : 0}%, -50%)`;
-        lines[i].setAttribute('points', `${a.x},${a.y} ${cx - s * 30},${ly[i]} ${cx - s * 8},${ly[i]}`);
-        dots[i].setAttribute('cx', a.x);
-        dots[i].setAttribute('cy', a.y);
+        lines[i].setAttribute('points', `${a.px},${a.py} ${cx - s * 30},${ly[i]} ${cx - s * 8},${ly[i]}`);
+        dots[i].setAttribute('cx', a.px);
+        dots[i].setAttribute('cy', a.py);
       });
     },
   });
@@ -1314,7 +1314,7 @@ function initCommuters() {
     return $('em', b);
   });
 
-  $('.commute__modes', sec).insertAdjacentHTML('beforeend', '<span class="commute__key"><i class="is-stop"></i>Bus stop</span><span class="commute__key"><i class="is-quarter"></i>Egyetemváros</span>');
+  $('.commute__modes', sec).insertAdjacentHTML('beforeend', '<span class="commute__key"><i class="is-stop"></i>Bus stop</span><span class="commute__key"><i class="is-quarter"></i>Egyetemváros</span><span class="commute__key"><i class="is-campus"></i>Campus</span>');
 
   const onFrame = ({ t, count, home, uni, o, coming, came }) => {
     const c = clock(t);
@@ -1648,27 +1648,33 @@ function grabMarquee(m, it) {
 function initPano() {
   $$('[data-pano]').forEach((pano) => {
     const track = $('.pano__track', pano);
-    let drag = 0, scroll = 0, down = false, lx = 0, v = 0;
+    // the pointer is only captured once it has really moved, so a plain click opens the picture (initLightbox)
+    let drag = 0, scroll = 0, down = false, dragging = false, sx = 0, lx = 0, v = 0;
     const max = () => Math.max(0, track.scrollWidth - window.innerWidth);
     const apply = () => {
       const x = gsap.utils.clamp(-max(), 0, -scroll * max() * 0.7 + drag);
       track.style.transform = `translate3d(${x}px,0,0)`;
     };
     ScrollTrigger.create({ trigger: pano, start: 'top bottom', end: 'bottom top', onUpdate: (s) => { scroll = s.progress; apply(); } });
-    pano.addEventListener('pointerdown', (e) => { down = true; lx = e.clientX; v = 0; pano.setPointerCapture(e.pointerId); });
+    pano.addEventListener('pointerdown', (e) => { down = true; dragging = false; sx = lx = e.clientX; v = 0; });
     pano.addEventListener('pointermove', (e) => {
       if (!down) return;
+      if (!dragging && Math.abs(e.clientX - sx) > 6) { dragging = true; pano.setPointerCapture(e.pointerId); }
+      if (!dragging) return;
       v = e.clientX - lx; lx = e.clientX;
       drag = gsap.utils.clamp(-max(), max(), drag + v);
       apply();
     });
     const end = () => {
+      if (!down) return;
       down = false;
+      if (!dragging) return;
       const glide = () => { drag = gsap.utils.clamp(-max(), max(), drag + v); v *= 0.93; apply(); if (Math.abs(v) > 0.3) requestAnimationFrame(glide); };
       glide();
     };
     pano.addEventListener('pointerup', end);
     pano.addEventListener('pointercancel', end);
+    pano.addEventListener('pointerleave', end);
     track.querySelector('img').addEventListener('load', apply);
   });
 }
@@ -1687,6 +1693,54 @@ function initMeters() {
       trigger: m, start: 'top 90%', once: true,
       onEnter: () => bs.forEach((b, k) => { if (k < lvl) setTimeout(() => b.classList.add('on'), 120 + k * 90); }),
     });
+    linkProjects(m);
+  });
+}
+
+// a click on a skill opens the links to the projects that use it (data-projects in index.html);
+// their numbers and names come from the cube menu
+function linkProjects(m) {
+  const items = (m.dataset.projects || '').split(' ').map((id) => id && $(`.cm-item[href="#${id}"]`)).filter(Boolean);
+  if (!items.length) return;
+  const name = $('span', m);
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'meter__btn';
+  btn.setAttribute('aria-expanded', 'false');
+  name.replaceWith(btn);
+  btn.append(name);
+  btn.insertAdjacentHTML('beforeend', '<span class="meter__plus" aria-hidden="true">+</span>');
+  const list = document.createElement('div');
+  list.className = 'meter__links';
+  list.hidden = true;
+  const ul = document.createElement('ul');
+  items.forEach((it) => {
+    const a = document.createElement('a');
+    a.href = it.getAttribute('href');
+    ['.cm-num', '.cm-name'].forEach((s) => {
+      const t = document.createElement('span');
+      if (s === '.cm-num') t.className = 'px';
+      t.textContent = $(s, it).textContent;
+      a.append(t);
+    });
+    const li = document.createElement('li');
+    li.append(a);
+    ul.append(li);
+  });
+  list.append(ul);
+  m.after(list);
+  m.classList.add('has-projects');
+  btn.addEventListener('click', () => {
+    const open = btn.getAttribute('aria-expanded') !== 'true';
+    btn.setAttribute('aria-expanded', String(open));
+    gsap.killTweensOf(list);
+    if (open) {
+      const from = list.hidden ? 0 : list.offsetHeight;
+      list.hidden = false;
+      gsap.fromTo(list, { height: from }, { height: 'auto', duration: reduced ? 0 : 0.6, ease: 'expo.out', onComplete: () => ScrollTrigger.refresh() });
+    } else {
+      gsap.to(list, { height: 0, duration: reduced ? 0 : 0.45, ease: 'expo.inOut', onComplete: () => { list.hidden = true; ScrollTrigger.refresh(); } });
+    }
   });
 }
 
@@ -1826,7 +1880,9 @@ function initLightbox() {
 
   const captionOf = (el) => {
     // loose images in a marked gallery speak for themselves (their alt), not for the whole project
-    const fig = el.closest('figure, .card, .sol') || (el.closest('[data-lightbox]') ? null : el.closest('article'));
+    const prog = el.closest('.program');   // the programme viewer: the name picked in its list
+    if (prog) return $('.prog.is-active .prog__t', prog).textContent.trim();
+    const fig = el.closest('figure, .card, .sol') || (el.closest('[data-lightbox]') ? null : el.closest('article:not(.project)'));
     const fc = fig && fig.querySelector('figcaption, h4');
     return (fc ? fc.textContent : el.alt || '').trim().replace(/\s+/g, ' ');
   };
@@ -1853,8 +1909,12 @@ function initLightbox() {
   const open = (el) => {
     // a marked gallery steps through itself; elsewhere the whole project is the set (on desktop the
     // animation opens alone, since the drawings around it have their lens)
-    const scope = el.closest('[data-lightbox]') || (!touchLike.matches && el.closest('.axo, .opens')) || el.closest('.project, section') || document.body;
-    group = $$('img', scope).filter(eligible).filter((im, k, arr) => arr.findIndex((o) => o.getAttribute('src') === im.getAttribute('src')) === k);
+    const marked = el.closest('[data-lightbox]'), one = !marked && !touchLike.matches && el.closest('.axo, .opens');
+    const scope = marked || one || el.closest('.project, section') || document.body;
+    // on desktop the renders of one group (.opens side by side) step through each other
+    const pics = one && one.matches('.opens') ? [...one.parentElement.children].filter((c) => c.matches('.opens')).flatMap((c) => $$('img', c)) : $$('img', scope);
+    // while the programme viewer switches, the outgoing picture is still underneath: leave it out
+    group = pics.filter((im) => im === el || !im.matches('.program__view > :not(:last-child)')).filter(eligible).filter((im, k, arr) => arr.findIndex((o) => o.getAttribute('src') === im.getAttribute('src')) === k);
     show(Math.max(0, group.findIndex((im) => im.getAttribute('src') === el.getAttribute('src'))));
     lb.classList.add('is-open');
     document.body.classList.add('lb-open');
@@ -1874,10 +1934,10 @@ function initLightbox() {
   document.addEventListener('pointerdown', (e) => { downX = e.clientX; downY = e.clientY; }, true);
   document.addEventListener('click', (e) => {
     if (lb.classList.contains('is-open')) return;
-    const card = e.target.closest('.rail__item, [data-lightbox] figure'); // rail pictures let the tap through to their card
+    const card = e.target.closest('.rail__item, [data-lightbox] figure, .pano__track'); // rail pictures and the panorama let the tap through to their card
     const im = e.target.closest('img') || (card && card.querySelector('img'));
     if (!im || !eligible(im) || e.target.closest('a, button')) return;
-    // phones open any picture; on desktop only the marked galleries and single pictures (.opens) do (drawings keep their lens)
+    // phones open any picture; on desktop only the marked galleries, the renders and other single pictures (.opens) do (drawings keep their lens)
     if (!touchLike.matches && !im.closest('[data-lightbox], .axo, .opens')) return;
     if (Math.hypot(e.clientX - downX, e.clientY - downY) > 10) return;
     e.preventDefault();

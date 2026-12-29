@@ -7,7 +7,8 @@ const DAY = 86400, STEP = 300;
 // what moves on the map: walking, bike, city bus, coach and train, car
 export const MODES = [['Walking', '#d8b25a'], ['Bike', '#4a86d8'], ['City bus', '#ec4f1c'], ['Coach and train', '#2f9e6e'], ['Car', '#b565a7']];
 const GROUP = [0, 1, 2, 3, 3, 4];      // the simulation's walk, bike, bus, coach, train, car
-const VIEWS = { campus: [-420, -230, 760, 560], city: [-1500, -900, 2700, 3850], region: [-36000, -23500, 40500, 28500] };
+// local: Building O in the middle, with the streets around it. The map opens on it
+const VIEWS = { local: [-230, -230, 230, 230], campus: [-420, -230, 760, 560], city: [-1500, -900, 2700, 3850], region: [-36000, -23500, 40500, 28500] };
 const FG = '241,239,234', ORANGE = '#f28a00', MAP = '#151515', QUARTER = '182,215,194', STOP = '#ff3238';
 
 export const clock = (s) => { const m = Math.floor(s / 60) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
@@ -118,7 +119,7 @@ export function createCommuters(view, { onFrame, still }) {
   const cb = base.getContext('2d', { alpha: false }), ct = top.getContext('2d');
   const shown = MODES.map(() => true);
   const eye = { x: 0, y: 0, k: 0.1 };
-  let D = null, W = 0, H = 0, R = 1, raf = 0, last = 0, stale = true, on = false, playing = !still, t = (still ? 7.75 : 7) * 3600, speed = 240, preset = 'city', anim = null;
+  let D = null, W = 0, H = 0, R = 1, raf = 0, last = 0, stale = true, on = false, playing = !still, t = (still ? 7.75 : 7.5) * 3600, speed = 240, preset = 'local', anim = null;
   const fonts = getComputedStyle(document.documentElement);
   const mono = fonts.getPropertyValue('--f-mono'), px = fonts.getPropertyValue('--f-px');
 
@@ -137,7 +138,8 @@ export function createCommuters(view, { onFrame, still }) {
     const quarter = new Path2D(), [qx, qy, qr] = D.quarter;
     quarter.arc(qx, qy, qr, 0, 7);
     c.fillStyle = `rgba(${QUARTER},.12)`; c.fill(quarter);
-    c.fillStyle = `rgba(${FG},.07)`; c.fill(D.campus);
+    // the upper and the lower campus in red
+    c.fillStyle = 'rgba(211,22,28,.38)'; c.fill(D.campus);
     if (k > 0.05) {
       c.fillStyle = '#2c2b2a';
       const x0 = eye.x - W / 2 * u - 400, x1 = eye.x + W / 2 * u + 400, y0 = eye.y - H / 2 * u - 400, y1 = eye.y + H / 2 * u + 400;
@@ -152,6 +154,7 @@ export function createCommuters(view, { onFrame, still }) {
       c.lineWidth = w * (k > 0.5 ? 1.5 : 1) * u; c.strokeStyle = `rgba(${FG},${a})`; c.stroke(D.flows[i]);
     });
     D.faculty.forEach((f, i) => { c.fillStyle = i === D.o ? ORANGE : '#8d8984'; c.fill(f.path); });
+    c.lineWidth = (k > 0.5 ? 2 : 1.4) * u; c.strokeStyle = STOP; c.stroke(D.campus);
     // bus stops: a small red square each, so that they aren't taken for people
     if (k > 0.05) {
       const a = Math.max(3, Math.min(7, 2.4 + k * 5)) * u, b = a + 2 * u;
@@ -272,7 +275,7 @@ export function createCommuters(view, { onFrame, still }) {
     const first = !W || preset;
     W = w; H = h;
     [base, top].forEach((c) => { c.width = Math.round(W * R); c.height = Math.round(H * R); });
-    if (first && !anim) Object.assign(eye, frame(preset || 'city'));
+    if (first && !anim) Object.assign(eye, frame(preset || 'local'));
     stale = true; ask();
   }
   new ResizeObserver(() => { if (on) resize(); }).observe(view);
