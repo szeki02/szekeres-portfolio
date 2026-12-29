@@ -4,7 +4,7 @@
 //   catalogue   the 31 prototypes, with a full-screen inspector
 //   freeze      the final sleeve, molten to solid on scroll
 //   maker       the Houdini modifier stack on sliders (torxa-maker.js)
-//   turntable   stop-motion of the finished object (plain images, needs no WebGL)
+//   turntable   the finished object, photographed through one turn (needs no WebGL)
 // One WebGL renderer draws everything and copies each picture into the 2D canvas of its view,
 // so the section adds a single context to the page. Only the views on screen are drawn.
 import * as THREE from 'three';
@@ -478,36 +478,78 @@ function initCatalogue(box, stage, { reduced, lenis, onLayout }) {
   });
 }
 
-/* ---------- stop-motion turntable ---------- */
-function initTurntable(box, reduced) {
-  const FRAMES = 29, img = box.querySelector('img'), stage = box.querySelector('.tx-spin__stage'), play = box.querySelector('button'), count = box.querySelector('.tx-spin__count');
-  const src = (k) => `${MODELS}spin/f${pad(k)}.jpg`;
-  let cur = 0, playing = !reduced, seen = false, d = null;
-  const show = (k) => { cur = ((k % FRAMES) + FRAMES) % FRAMES; img.src = src(cur); count.textContent = `${pad(cur + 1)} / ${FRAMES}`; };
+/* ---------- turntable ---------- */
+// The photographs of one full turn, steadied, evened out in colour and filled in to 116 frames.
+// spin.bin: u32 frame count, u32 size of each frame, then the frames (WebP).
+function initTurntable(box, ticker, reduced) {
+  const TURN = 9; // seconds
+  const stage = box.querySelector('.tx-spin__stage'), canvas = stage.querySelector('canvas'), play = box.querySelector('button'), count = box.querySelector('.tx-spin__count');
+  const g = canvas.getContext('2d'), decoded = new Map();
+  let frames = null, pos = 0, playing = !reduced, seen = false, d = null, drawn = -1, prev = 0;
+  const wrap = (k) => ((k % frames.length) + frames.length) % frames.length;
   const setPlaying = (on) => { playing = on; play.textContent = on ? 'pause' : 'play'; };
   setPlaying(playing);
+
+  // only the frames around the current one are kept decoded
+  const prepare = (at) => {
+    const near = new Set();
+    for (let i = -3; i <= 8; i++) near.add(wrap(at + i));
+    decoded.forEach((bmp, k) => { if (!near.has(k) && bmp) { bmp.close(); decoded.delete(k); } });
+    near.forEach((k) => {
+      if (decoded.has(k)) return;
+      decoded.set(k, null);
+      createImageBitmap(frames[k]).then((bmp) => decoded.set(k, bmp)).catch(() => {});
+    });
+  };
+  // neighbouring frames are blended, and the last picture stays until the next one is ready
+  const draw = () => {
+    const at = Math.floor(pos), a = decoded.get(wrap(at)), b = decoded.get(wrap(at + 1));
+    if (pos === drawn || !a || !b) return;
+    g.globalAlpha = 1;
+    g.drawImage(a, 0, 0);
+    g.globalAlpha = pos - at;
+    g.drawImage(b, 0, 0);
+    drawn = pos;
+    count.textContent = `${pad(Math.floor((wrap(at) / frames.length) * 360), 3)}°`;
+  };
+  ticker.add((time) => {
+    const dt = Math.min(0.1, time - prev);
+    prev = time;
+    if (!frames || !seen) return;
+    if (playing && !d) pos = (pos + (dt / TURN) * frames.length) % frames.length;
+    prepare(Math.floor(pos));
+    draw();
+  });
+
   const near = new IntersectionObserver(([e]) => {
     if (!e.isIntersecting) return;
     near.disconnect();
-    const all = Array.from({ length: FRAMES }, (_, k) => { const i = new Image(); i.src = src(k); return i.decode().catch(() => {}); });
-    Promise.all(all).then(() => setInterval(() => { if (seen && playing && !document.hidden) show(cur + 1); }, 125));
+    fetch(`${MODELS}spin.bin`)
+      .then((r) => { if (!r.ok) throw new Error(`turntable: ${r.status}`); return r.arrayBuffer(); })
+      .then((buf) => {
+        const n = new Uint32Array(buf, 0, 1)[0];
+        let at = 4 + n * 4;
+        frames = [...new Uint32Array(buf, 4, n)].map((size) => { at += size; return new Blob([new Uint8Array(buf, at - size, size)], { type: 'image/webp' }); });
+      })
+      .catch((err) => console.warn(err)); // the still photograph stays
   }, { rootMargin: '80% 0px' });
   near.observe(box);
   new IntersectionObserver(([e]) => { seen = e.isIntersecting; }).observe(box);
+
   play.addEventListener('click', () => setPlaying(!playing));
-  stage.addEventListener('pointerdown', (e) => { if (e.button) return; d = { x: e.clientX, k: cur, id: e.pointerId }; stage.setPointerCapture(e.pointerId); });
+  stage.addEventListener('pointerdown', (e) => { if (e.button || !frames) return; d = { x: e.clientX, pos, id: e.pointerId }; stage.setPointerCapture(e.pointerId); });
   stage.addEventListener('pointermove', (e) => {
     if (!d || e.pointerId !== d.id || Math.abs(e.clientX - d.x) < 4) return;
     setPlaying(false);
-    show(d.k - Math.round((e.clientX - d.x) / ((stage.clientWidth / FRAMES) * 1.6)));
+    pos = d.pos - ((e.clientX - d.x) / (stage.clientWidth * 1.6)) * frames.length;
   });
   const end = () => { d = null; };
   stage.addEventListener('pointerup', end);
   stage.addEventListener('pointercancel', end);
   stage.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || !frames) return;
     setPlaying(false);
-    show(cur + (e.key === 'ArrowRight' ? 1 : -1));
+    pos += (e.key === 'ArrowRight' ? 1 : -1) * 4;
     e.preventDefault();
   });
 }
@@ -515,7 +557,7 @@ function initTurntable(box, reduced) {
 /* ---------- entry ---------- */
 export function createTorxa(section, { ticker, lenis, reduced, finePointer, webgl, onLayout }) {
   const $ = (s) => section.querySelector(s);
-  initTurntable($('.tx-spin'), reduced);
+  initTurntable($('.tx-spin'), ticker, reduced);
   // without WebGL the drawings and renders already in the page stay
   if (!webgl) return;
   section.classList.add('is-live');

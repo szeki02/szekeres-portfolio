@@ -25,6 +25,17 @@ lenis.on('scroll', ScrollTrigger.update);
 gsap.ticker.add((t) => lenis.raf(t * 1000));
 gsap.ticker.lagSmoothing(0);
 
+// images above a project can still land after the menu's glide has ended and push it away;
+// it is held in place until the visitor moves
+let landed = null;
+const stay = () => {
+  if (!landed || Math.abs(window.scrollY - landed()) <= 4) return;
+  lenis.resize();
+  lenis.scrollTo(landed(), { immediate: true, force: true });
+};
+ScrollTrigger.addEventListener('refresh', stay);
+['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach((t) => window.addEventListener(t, () => { landed = null; }, { capture: true, passive: true }));
+
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href^="#"]');
   if (!a) return;
@@ -35,14 +46,23 @@ document.addEventListener('click', (e) => {
     : $(id);
   if (target === null) return;
   e.preventDefault();
+  // a project picked from the menu lands on its opening screen already unfolded: the end of its pin,
+  // read again on every use because the page above it can still grow
+  const opener = a.matches('.cm-item') && openers.get(target);
+  const spot = () => (opener ? opener.start + (opener.end - opener.start) * OPENER_FULL : target);
+  const off = () => (opener ? window.scrollY - spot() : target.getBoundingClientRect().top);
   document.body.classList.remove('menu-open');
   // lazy images and the life-cycle model grow the page mid-flight on long jumps,
   // so settle onto the section once the first glide ends
   let tries = 0;
-  const go = (duration) => lenis.scrollTo(target, {
+  const go = (duration) => lenis.scrollTo(spot(), {
     duration, easing: (x) => 1 - Math.pow(1 - x, 4),
-    onComplete: () => { if (target instanceof Element && Math.abs(target.getBoundingClientRect().top) > 4 && tries++ < 3) go(0.9); },
+    onComplete: () => {
+      if (target instanceof Element && Math.abs(off()) > 4 && tries++ < 3) go(0.9);
+      else if (opener) { landed = spot; stay(); }
+    },
   });
+  landed = null;
   go(1.8);
 });
 
@@ -120,6 +140,7 @@ function splitChars(el) {
   return $$('.split-char', el);
 }
 
+const escText = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 function splitWords(el, cls = 'split-word', wrapIt = true) {
   const html = [];
   [...el.childNodes].forEach((node) => {
@@ -128,7 +149,7 @@ function splitWords(el, cls = 'split-word', wrapIt = true) {
     text.split(/(\s+)/).forEach((w) => {
       if (!w) return;
       if (/^\s+$/.test(w)) html.push(' ');
-      else html.push(wrapIt ? `<span class="char-wrap"><span class="${cls}">${w}</span></span>` : `<span class="${cls}">${w}</span>`);
+      else html.push(wrapIt ? `<span class="char-wrap"><span class="${cls}">${escText(w)}</span></span>` : `<span class="${cls}">${escText(w)}</span>`);
     });
   });
   el.innerHTML = html.join('');
@@ -144,7 +165,7 @@ function splitLines(el) {
     if (top === null || Math.abs(t - top) > 4) { lines.push([]); top = t; }
     lines[lines.length - 1].push(w.textContent);
   });
-  el.innerHTML = lines.map((l) => `<span class="split-line"><span>${l.join(' ')}</span></span>`).join('');
+  el.innerHTML = lines.map((l) => `<span class="split-line"><span>${escText(l.join(' '))}</span></span>`).join('');
   return $$('.split-line > span', el);
 }
 
@@ -246,8 +267,8 @@ function intro() {
   if (hero) tl.to(hero.intro, { v: 1, duration: 2.6, ease: 'expo.out' }, '-=1.0');
   tl.from(heroChars, { yPercent: 115, duration: 1.4, stagger: 0.03 }, '-=2.4')
     .from('.hero__role, .hero__contact, .hero__hint', { opacity: 0, y: 20, duration: 1, stagger: 0.08 }, '-=1.2')
-    .from('.hero__vertical, .hero__years', { opacity: 0, x: 30, duration: 1.2, stagger: 0.1 }, '<')
-    .from('.hero__ticks li', { scaleX: 0, transformOrigin: 'right', duration: 0.8, stagger: 0.04 }, '<')
+    .from('.hero__years', { opacity: 0, x: -30, duration: 1.2 }, '<')
+    .from('.hero__ticks li', { scaleY: 0, transformOrigin: 'bottom', duration: 0.8, stagger: 0.04 }, '<')
     .from('.hero .mark', { scale: 0, rotate: 90, duration: 1, stagger: 0.06 }, '<')
     .from('.hud', { opacity: 0, duration: 1 }, '<');
 }
@@ -266,6 +287,10 @@ function initCursor() {
   const labels = { view: 'VIEW', drag: 'DRAG', zoom: 'ZOOM', copy: 'COPY', scrub: 'MOVE', top: 'UP ↑' };
   let px = -100, py = -100;
   const evaluate = (t) => {
+    // controls and the cube's pieces turn red under the mouse, and the filled disc with a word in it would turn that
+    // red into cyan. The cube menu's labels stay as they are: there it is the piece that glows
+    const control = t && t.closest('a, button, summary');
+    cur.classList.toggle('is-hollow', control ? !control.matches('.cm-item') : document.body.classList.contains('cube-menu-hover'));
     const lensEl = t && t.closest('.lens');
     const c = t && t.closest('[data-cursor]');
     let txt = '';
@@ -288,6 +313,48 @@ function initCursor() {
   window.addEventListener('pointerup', () => cur.classList.remove('is-down'));
   document.addEventListener('pointerleave', () => cur.classList.add('is-hidden'));
   document.addEventListener('pointerenter', () => cur.classList.remove('is-hidden'));
+}
+
+// red glow for the HUD's controls. The rest of the site glows in CSS alone, but the HUD is blended with the page
+// by difference, so a red copy lies in the control's place, unblended, and follows it (the links are magnetic)
+function initHudGlow() {
+  if (!finePointer) return;
+  const copy = document.createElement('div');
+  copy.className = 'hud-glow';
+  copy.inert = true;
+  document.body.appendChild(copy);
+  let on = null, nav = null;
+  const place = () => {
+    const r = on.getBoundingClientRect();
+    copy.style.width = `${r.width}px`;
+    copy.style.height = `${r.height}px`;
+    copy.style.transform = `translate(${r.left}px, ${r.top}px)`;
+    copy.style.opacity = nav ? getComputedStyle(nav).opacity : 1;   // the links fade as they fold away
+  };
+  const stop = () => {
+    if (!on) return;
+    gsap.ticker.remove(place);
+    on.classList.remove('is-glowing');
+    copy.replaceChildren();
+    on = null;
+  };
+  $$('.hud a, .hud button').forEach((el) => {
+    el.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      stop();
+      on = el;
+      nav = el.closest('.hud__nav');
+      const twin = el.cloneNode(true), type = getComputedStyle(el);
+      twin.removeAttribute('style');   // the magnetic pull is already in the place it is given
+      ['fontFamily', 'fontSize', 'letterSpacing', 'lineHeight', 'textTransform'].forEach((k) => { copy.style[k] = type[k]; });
+      copy.appendChild(twin);
+      place();
+      void copy.offsetWidth;   // so the cross is seen turning, not already turned
+      gsap.ticker.add(place);
+      el.classList.add('is-glowing');
+    });
+    el.addEventListener('pointerleave', () => { if (on === el) stop(); });
+  });
 }
 
 function initMagnetic() {
@@ -334,6 +401,58 @@ function initHud() {
 }
 
 /* ------------------------------------------------------------------ */
+/* past the hero, the HUD links fold into its registration mark        */
+/* ------------------------------------------------------------------ */
+function initNavFold() {
+  const links = $('.hud__links'), cross = $('.hud__cross'), arm = $('i', cross), mark = $('.hero .mark--tr');
+  const body = document.body;
+  let openedAt = 0, timer = 0;
+  const isOpen = () => body.classList.contains('nav-open');
+  const open = (on) => {
+    clearTimeout(timer);
+    if (on === isOpen()) return;
+    if (on) openedAt = performance.now();
+    body.classList.toggle('nav-open', on);
+    cross.setAttribute('aria-expanded', on);
+  };
+
+  // the mark leaves the screen with the hero: the cross rides along with it up to the links' row and stays there
+  ScrollTrigger.create({
+    start: 0, end: 'max',
+    onUpdate: (s) => fold(s.scroll()), onRefresh: (s) => fold(s.scroll()),
+  });
+  function fold(scroll) {
+    const past = scroll > heroPin.end + 1;
+    body.classList.toggle('nav-folded', past);
+    if (!past) { open(false); return; }
+    const ride = Math.max(0, mark.getBoundingClientRect().top - cross.getBoundingClientRect().top);
+    arm.style.setProperty('--ride', `${ride}px`);
+  }
+
+  // a mouse only has to point at it; a press works for everyone
+  cross.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') open(true); });
+  links.addEventListener('pointerenter', () => clearTimeout(timer));
+  links.addEventListener('pointerleave', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    clearTimeout(timer);
+    timer = setTimeout(() => open(false), 350);
+  });
+  cross.addEventListener('click', () => {
+    // pointing at it has just opened it, so the click that follows must not shut it again
+    if (isOpen() && performance.now() - openedAt < 500) return;
+    open(!isOpen());
+  });
+  links.addEventListener('click', (e) => { if (e.target.closest('a')) open(false); });
+  links.addEventListener('focusout', (e) => { if (e.relatedTarget && !links.contains(e.relatedTarget)) open(false); });
+  document.addEventListener('pointerdown', (e) => { if (!links.contains(e.target)) open(false); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !isOpen()) return;
+    if (links.contains(document.activeElement)) cross.focus();
+    open(false);
+  });
+}
+
+/* ------------------------------------------------------------------ */
 /* hero scroll + canvas lifecycle                                      */
 /* ------------------------------------------------------------------ */
 const HERO_SPLIT = 0.5;   // share of the hero pin spent disassembling; the rest holds the menu
@@ -372,7 +491,7 @@ function initHeroScroll() {
     onEnterBack: () => { heroSt.a = true; sync(); },
   });
   // measured from the page top: with the pinned hero itself as trigger these resolved to after the pin
-  gsap.to('.hero__side, .hero__contact, .hero__hint', { opacity: 0, ease: 'none', scrollTrigger: { start: 0, end: () => window.innerHeight * 0.35, scrub: true, invalidateOnRefresh: true } });
+  gsap.to('.hero__folio, .hero__contact, .hero__hint', { opacity: 0, ease: 'none', scrollTrigger: { start: 0, end: () => window.innerHeight * 0.35, scrub: true, invalidateOnRefresh: true } });
   gsap.to('.hero__name', { opacity: 0.18, ease: 'none', scrollTrigger: { start: 0, end: () => window.innerHeight, scrub: true, invalidateOnRefresh: true } });
 
   ScrollTrigger.create({
@@ -448,6 +567,9 @@ function initReveals() {
 /* ------------------------------------------------------------------ */
 /* project openers: pinned clip-path expansion                         */
 /* ------------------------------------------------------------------ */
+const OPENER_FULL = 0.97;   // share of the pin where everything has arrived and the page still holds
+const openers = new Map();  // project section -> its pin, for the menu links
+
 function initOpeners() {
   $$('.p-open').forEach((open) => {
     const media = $('.p-open__media', open);
@@ -464,6 +586,7 @@ function initOpeners() {
       .from($('.p-kicker', open), { opacity: 0, y: 20, duration: 0.3 }, 0.75)
       .from($$('.p-meta > div', open), { opacity: 0, y: 24, stagger: 0.05, duration: 0.3 }, 0.8)
       .to({}, { duration: 0.2 });
+    openers.set(open.closest('.project'), tl.scrollTrigger);
   });
 }
 
@@ -477,7 +600,7 @@ function initCubeMenu() {
   if (!hero) { root.remove(); return; }
   const els = $$('.cm-item', root);
   els.forEach((el) => el.insertAdjacentHTML('beforeend', `<span class="cm-thumb" style="background-image:url(${el.dataset.preview})"></span>`));
-  $('.cube-menu__head', root).insertAdjacentHTML('afterend', `<svg class="cube-menu__leads" aria-hidden="true">${els.map(() => '<polyline/><circle r="2.5"/>').join('')}</svg>`);
+  $('.cube-menu__head', root).insertAdjacentHTML('afterend', `<svg class="cube-menu__leads" aria-hidden="true">${els.map((el) => `<polyline/><circle r="2.5"${el.dataset.cat ? ` data-cat="${el.dataset.cat}"` : ''}/>`).join('')}</svg>`);
   const lines = $$('polyline', root);
   const dots = $$('circle', root);
   // pointing at a label lifts its piece out of the stack
@@ -492,8 +615,11 @@ function initCubeMenu() {
     el.addEventListener('click', () => sound.cue('open'));
   });
 
+  const fitNote = initCubeNote(root);
   let last = -2, warmed = false;
   hero.setMenu({
+    // each piece takes the color of its project's category (About me has none and stays concrete)
+    colors: els.map((el) => getComputedStyle(el).getPropertyValue('--cat').trim()),
     // a clicked piece follows its label's link (smooth-scrolled by the anchor handler)
     onSelect: (i) => { if (els[i]) els[i].click(); },
     onFrame: (anchors, on, hov) => {
@@ -513,6 +639,7 @@ function initCubeMenu() {
       const narrow = W < 760;
       root.classList.toggle('is-narrow', narrow);
       if (narrow) {
+        fitNote(0);
         // phones: a compact tag sits on each piece, nudged down where tags would collide
         const box = anchors.map((a, i) => {
           const w = els[i].offsetWidth, h = els[i].offsetHeight;
@@ -540,6 +667,7 @@ function initCubeMenu() {
       const widest = (s) => Math.max(0, ...els.filter((_, i) => side[i] === s).map((el) => el.offsetWidth));
       col[1] = Math.min(col[1], W - 24 - widest(1));
       col[-1] = Math.max(col[-1], 24 + widest(-1));
+      fitNote(col[-1] - widest(-1));
       const ly = anchors.map((a) => a.y);
       [-1, 1].forEach((s) => {
         const idx = anchors.map((_, i) => i).filter((i) => side[i] === s).sort((p, q) => ly[p] - ly[q]);
@@ -556,6 +684,33 @@ function initCubeMenu() {
       });
     },
   });
+}
+
+// the note about the cube itself stands left of the labels; without room there it folds into a button
+function initCubeNote(root) {
+  const note = $('.cube-note', root), btn = $('.cube-note__open', note), card = $('.cube-note__card', note);
+  const NAME_RISE = 128;   // how far the slanted name climbs under the note
+  let folded = null, height = 0;
+  const open = (on) => { note.classList.toggle('is-open', on); btn.setAttribute('aria-expanded', on); };
+  btn.addEventListener('click', () => open(!note.classList.contains('is-open')));
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.cube-note, .lb')) open(false); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !folded || !note.classList.contains('is-open') || document.body.classList.contains('lb-open')) return;
+    if (note.contains(document.activeElement)) btn.focus();
+    open(false);
+  });
+  // edge: where the left labels begin. The pieces sway, so it takes a little more room to unfold than to stay open
+  return (edge) => {
+    if (!folded) height = card.offsetHeight || height;
+    const H = window.innerHeight;
+    const nameTop = H - Math.max(170, Math.min(240, H * 0.24)) - NAME_RISE;
+    const wide = edge - note.offsetLeft - 292 > (folded ? 24 : 12);
+    const fold = !wide || note.offsetTop + height > nameTop;
+    if (fold === folded) return;
+    folded = fold;
+    note.classList.toggle('is-folded', fold);
+    open(false);
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -600,15 +755,23 @@ function initLens() {
       // renders sit cropped (object-fit: cover) in a masked frame: map the pointer onto the
       // picture as drawn, and only magnify inside the part that is actually visible
       const ir = img.getBoundingClientRect();
-      const vr = (img.closest('.img-mask, .program__view') || img).getBoundingClientRect();
+      const css = getComputedStyle(img), mask = img.closest('.img-mask, .program__view');
+      // a cropped picture (css/style.css, CROPS) is larger than its frame: ox, oy say which part of it shows
+      const crop = img.hasAttribute('data-crop'), pc = (v) => parseFloat(v) / 100;
+      const pos = (crop ? css.objectPosition : '50% 50%').split(' ').map(pc);
+      let vr = (mask || img).getBoundingClientRect();
+      if (crop && !mask) {
+        const cut = 1 - 1 / (parseFloat(css.scale) || 1), l = ir.left + ir.width * cut * pc(css.getPropertyValue('--ox')), t = ir.top + ir.height * cut * pc(css.getPropertyValue('--oy'));
+        vr = { left: l, top: t, right: l + ir.width * (1 - cut), bottom: t + ir.height * (1 - cut) };
+      }
       const fr = fig.getBoundingClientRect();
       const inside = e.clientX >= vr.left && e.clientX <= vr.right && e.clientY >= vr.top && e.clientY <= vr.bottom;
       const on = inside && !e.target.closest('.axo__open');
       fig.classList.toggle('is-on', on);
       if (!on) return;
-      const k = getComputedStyle(img).objectFit === 'cover' ? Math.max(ir.width / img.naturalWidth, ir.height / img.naturalHeight) : 0;
+      const k = css.objectFit === 'cover' ? Math.max(ir.width / img.naturalWidth, ir.height / img.naturalHeight) : 0;
       const cw = k ? img.naturalWidth * k : ir.width, ch = k ? img.naturalHeight * k : ir.height;
-      const x = e.clientX - ir.left - (ir.width - cw) / 2, y = e.clientY - ir.top - (ir.height - ch) / 2;
+      const x = e.clientX - ir.left - (ir.width - cw) * pos[0], y = e.clientY - ir.top - (ir.height - ch) * pos[1];
       at = { x, y, w: cw, h: ch };
       glass.style.left = `${e.clientX - fr.left - R}px`;
       glass.style.top = `${e.clientY - fr.top - R}px`;
@@ -847,17 +1010,22 @@ function initCycle() {
     u = Math.max(0, Math.min(4, v));
     if (lc) lc.setTime(u);
     const pct = (u / 4) * 100;
-    fill.style.width = pct + '%';
-    handle.style.left = pct + '%';
-    // the readout slides from left-aligned to right-aligned so it never leaves the bar
-    read.style.transform = `translateX(calc(${-pct}% - ${(11 * (50 - pct)) / 50}px))`;
+    fill.style.height = pct + '%';
+    handle.style.top = pct + '%';
     const dil = Math.max(0, Math.min(1, u - 3));
-    decay.style.width = dil * 100 + '%';
+    decay.style.height = dil * 100 + '%';
     const s = Math.min(4, Math.round(u));
     // the decay opens with the flood (lifecycle.js FLOOD), then the structure gives way
     if (u > 3.02 && u < 3.38) read.textContent = 'FLOODING';
     else if (u >= 3.38 && u < 3.98) read.textContent = `DILAPIDATION ${Math.round(Math.min(1, (u - 3.38) / 0.6) * 100)}%`;
     else read.textContent = NAMES[s].toUpperCase();
+    // the readout shows beside the handle during the flood and the dilapidation, clear of the names above and below
+    const event = u > 3.02 && u < 3.98;
+    read.classList.toggle('is-on', event);
+    if (event) {
+      const leg = rail.offsetHeight / 4, room = Math.min(leg / 2, 24), y = (u - 3) * leg;
+      read.style.transform = `translateY(${Math.max(room, Math.min(leg - room, y)) - y}px)`;
+    }
     bar.setAttribute('aria-valuenow', Math.round(pct));
     bar.setAttribute('aria-valuetext', read.textContent.toLowerCase());
     if (s !== stage) {
@@ -867,6 +1035,12 @@ function initCycle() {
       stops.forEach((b, k) => b.classList.toggle('is-active', k === s));
     }
   };
+  stops.forEach((b, k) => {
+    const tick = document.createElement('i');
+    tick.className = 'lc-bar__tick';
+    b.parentElement.style.top = tick.style.top = k * 25 + '%';
+    rail.insertBefore(tick, handle);
+  });
   setU(0);
 
   // scroll length per transition: the new structure takes longer, so its small parts can be seen falling into place,
@@ -955,7 +1129,7 @@ function initCycle() {
   };
   const fromPointer = (e) => {
     const r = rail.getBoundingClientRect();
-    return ((e.clientX - r.left) / r.width) * 4;
+    return ((e.clientY - r.top) / r.height) * 4;
   };
   let dragging = false;
   bar.addEventListener('pointerdown', (e) => {
@@ -969,7 +1143,7 @@ function initCycle() {
   bar.addEventListener('pointerup', stop);
   bar.addEventListener('pointercancel', stop);
   bar.addEventListener('keydown', (e) => {
-    const step = { ArrowRight: 0.25, ArrowUp: 0.25, ArrowLeft: -0.25, ArrowDown: -0.25 }[e.key];
+    const step = { ArrowRight: 0.25, ArrowDown: 0.25, ArrowLeft: -0.25, ArrowUp: -0.25 }[e.key];
     if (step) { e.preventDefault(); scrollToU(u + step, true); }
     if (e.key === 'Home') { e.preventDefault(); scrollToU(0, true); }
     if (e.key === 'End') { e.preventDefault(); scrollToU(4, true); }
@@ -989,12 +1163,14 @@ function initDevCycle() {
   const titleNum = $('.lc-title__num', sec), titleName = $('.lc-title__name', sec);
   const bar = $('.lc-bar', sec), rail = $('.lc-bar__rail', sec), fill = $('.lc-bar__fill', sec), handle = $('.lc-bar__handle', sec), read = $('.lc-bar__read', sec);
   const stops = $$('.lc-bar__stops button', sec);
-  // [model, number, name, note, still]: the six steps, with the four studies that led to the third
+  // [model, number, name, note, still]: the six steps, with the four studies that led to the third and, between
+  // two of those, a photograph that the model waits for
   const STEPS = [
     [0, '01', 'Pre-existence', 'Concrete fences and a single-purpose football pitch cut Building O off from the upper campus.', 1],
     [1, '02', 'Barrier breaking', 'The fences go first: the corner of the campus opens up to the city.', 2],
     [2, '2.1', 'Pre-roof additions', '', 3],
     [3, '2.2', 'Subdivision', '', 3],
+    [3, '', 'Bracket fungi', 'The reference for the shapes that follow.', 3],
     [4, '2.3', 'Shape manipulation', '', 3],
     [5, '2.4', 'Grasshopper roofs', '', 3],
     [6, '03', 'Entrance directions', 'Parasitic tissue grows where people arrive, sized by an agent-based commuter simulation.', 3],
@@ -1003,9 +1179,11 @@ function initDevCycle() {
     [9, '06', 'Sports field grid', 'A court for basketball, football and volleyball, shaped by the vectors of the new entrances.', 6],
   ];
   // share of the scroll each transition gets; the parasite takes its time
-  const LEG = [1.4, 0.55, 1.3, 0.95, 0.95, 1.1, 1, 1.9, 1.1];
+  const LEG = [1.4, 0.55, 1.3, 0.9, 1.4, 0.95, 1.1, 1, 1.9, 1.1];
+  const PHOTO = STEPS.findIndex(([, num]) => !num), photo = $('.dc-photo', sec);
   const SUM = LEG.reduce((a, b) => a + b, 0);
-  const uOf = (p) => {
+  // place on the timeline, counted in steps
+  const vOf = (p) => {
     let acc = 0;
     for (let k = 0; k < LEG.length; k++) {
       const w = LEG[k] / SUM;
@@ -1014,6 +1192,13 @@ function initDevCycle() {
     }
     return LEG.length;
   };
+  // the model for that place; after the photograph it moves on only once the picture is fading
+  const uOf = (v) => {
+    const k = Math.min(LEG.length - 1, Math.floor(v));
+    let t = v - k;
+    if (k === PHOTO) t = Math.max(0, (t - 0.3) / 0.7);
+    return STEPS[k][0] + (STEPS[k + 1][0] - STEPS[k][0]) * t;
+  };
   const pOf = (v) => {
     const k = Math.min(LEG.length - 1, Math.floor(v));
     return (LEG.slice(0, k).reduce((a, b) => a + b, 0) + LEG[k] * (v - k)) / SUM;
@@ -1021,21 +1206,23 @@ function initDevCycle() {
   stops.forEach((b, k) => {
     const li = b.parentElement, tick = document.createElement('i');
     tick.className = 'lc-bar__tick';
-    li.style.left = tick.style.left = pOf(STEPS[k][0]) * 100 + '%';
+    li.style.top = tick.style.top = pOf(k) * 100 + '%';
     rail.insertBefore(tick, handle);
   });
 
   let dc = null, p = 0, step = -1;
-  const setP = (v) => {
-    p = Math.max(0, Math.min(1, v));
-    const u = uOf(p), pct = p * 100;
-    if (dc) dc.setTime(u);
-    fill.style.width = pct + '%';
-    handle.style.left = pct + '%';
-    read.style.transform = `translateX(calc(${-pct}% - ${(11 * (50 - pct)) / 50}px))`;
+  const setP = (to) => {
+    p = Math.max(0, Math.min(1, to));
+    const v = vOf(p), pct = p * 100;
+    if (dc) dc.setTime(uOf(v));
+    const shown = Math.max(0, Math.min(1, (v - PHOTO + 0.6) / 0.35, (PHOTO + 0.5 - v) / 0.35));
+    photo.style.opacity = shown;
+    canvas.style.opacity = 1 - 0.75 * shown;
+    fill.style.height = pct + '%';
+    handle.style.top = pct + '%';
     // a step owns the approach to its model: its name shows from halfway into the transition
     let s = 0;
-    STEPS.forEach(([at], k) => { if (u >= at - 0.5) s = k; });
+    STEPS.forEach((_, k) => { if (v >= k - 0.5) s = k; });
     read.textContent = STEPS[s][2].toUpperCase();
     bar.setAttribute('aria-valuenow', Math.round(pct));
     bar.setAttribute('aria-valuetext', read.textContent.toLowerCase());
@@ -1063,7 +1250,7 @@ function initDevCycle() {
       try { dc = createDevCycle(canvas, { mobile: !isDesktop(), sound }); } catch (err) { still(err); return; }
       dc.ready.then(() => {
         view.classList.add('is-ready');
-        dc.setTime(uOf(p));
+        dc.setTime(uOf(vOf(p)));
         const r = sec.getBoundingClientRect();
         dc.setActive(r.top < window.innerHeight && r.bottom > 0);
       }).catch(still);
@@ -1071,7 +1258,7 @@ function initDevCycle() {
   });
 
   const toP = (v, smooth) => lenis.scrollTo(st.start + Math.max(0, Math.min(1, v)) * (st.end - st.start), smooth ? { duration: 1.6 } : { immediate: true, force: true });
-  const fromPointer = (e) => { const r = rail.getBoundingClientRect(); return (e.clientX - r.left) / r.width; };
+  const fromPointer = (e) => { const r = rail.getBoundingClientRect(); return (e.clientY - r.top) / r.height; };
   let dragging = false;
   bar.addEventListener('pointerdown', (e) => {
     if (e.target.closest('button')) return;
@@ -1082,12 +1269,12 @@ function initDevCycle() {
   bar.addEventListener('pointerup', stop);
   bar.addEventListener('pointercancel', stop);
   bar.addEventListener('keydown', (e) => {
-    const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
-    if (d) { e.preventDefault(); toP(pOf(STEPS[Math.max(0, Math.min(STEPS.length - 1, step + d))][0]), true); }
+    const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (d) { e.preventDefault(); toP(pOf(Math.max(0, Math.min(STEPS.length - 1, step + d))), true); }
     if (e.key === 'Home') { e.preventDefault(); toP(0, true); }
     if (e.key === 'End') { e.preventDefault(); toP(1, true); }
   });
-  stops.forEach((b, k) => b.addEventListener('click', () => toP(pOf(STEPS[k][0]), true)));
+  stops.forEach((b, k) => b.addEventListener('click', () => toP(pOf(k), true)));
 }
 
 /* ------------------------------------------------------------------ */
@@ -1103,6 +1290,7 @@ function initProgram() {
       const img = document.createElement('img');
       img.src = b.dataset.img;
       img.alt = b.querySelector('.prog__t').textContent;
+      if (b.hasAttribute('data-crop')) { img.setAttribute('data-crop', ''); img.style.cssText = b.style.cssText; }
       Object.assign(img.style, { position: 'absolute', inset: '0' });
       view.appendChild(img);
       gsap.fromTo(img, { clipPath: 'inset(100% 0 0 0)', scale: 1.2 }, {
@@ -1516,7 +1704,7 @@ function initLightbox() {
   const open = (el) => {
     // a marked gallery steps through itself; elsewhere the whole project is the set (on desktop the
     // animation opens alone, since the drawings around it have their lens)
-    const scope = el.closest('[data-lightbox]') || (!touchLike.matches && el.closest('.axo')) || el.closest('.project, section') || document.body;
+    const scope = el.closest('[data-lightbox]') || (!touchLike.matches && el.closest('.axo, .opens')) || el.closest('.project, section') || document.body;
     group = $$('img', scope).filter(eligible).filter((im, k, arr) => arr.findIndex((o) => o.getAttribute('src') === im.getAttribute('src')) === k);
     show(Math.max(0, group.findIndex((im) => im.getAttribute('src') === el.getAttribute('src'))));
     lb.classList.add('is-open');
@@ -1530,7 +1718,7 @@ function initLightbox() {
     fade = setTimeout(stopLive, 350);   // still moving while the viewer fades out
     lenis.start();
   };
-  const eligible = (im) => im.closest('main') && !im.closest('.lb, .hero') && im.naturalWidth !== 1;
+  const eligible = (im) => im.closest('main, .cube-note') && !im.closest('.lb, .hero') && im.naturalWidth !== 1;
 
   // a tap, not the end of a drag or scroll, opens the viewer
   let downX = 0, downY = 0;
@@ -1540,14 +1728,15 @@ function initLightbox() {
     const card = e.target.closest('.rail__item, [data-lightbox] figure'); // rail pictures let the tap through to their card
     const im = e.target.closest('img') || (card && card.querySelector('img'));
     if (!im || !eligible(im) || e.target.closest('a, button')) return;
-    // phones open any picture; on desktop only the marked galleries do (drawings keep their lens)
-    if (!touchLike.matches && !im.closest('[data-lightbox], .axo')) return;
+    // phones open any picture; on desktop only the marked galleries and single pictures (.opens) do (drawings keep their lens)
+    if (!touchLike.matches && !im.closest('[data-lightbox], .axo, .opens')) return;
     if (Math.hypot(e.clientX - downX, e.clientY - downY) > 10) return;
     e.preventDefault();
     open(im);
   });
 
   $$('.axo__open').forEach((b) => b.addEventListener('click', () => open($('img', b.closest('.axo')))));
+  $$('.cube-note__pic').forEach((b) => b.addEventListener('click', () => open($('img', b))));
   $('.lb__close', lb).addEventListener('click', close);
   $('.lb__nav--prev', lb).addEventListener('click', () => show(idx - 1));
   $('.lb__nav--next', lb).addEventListener('click', () => show(idx + 1));
@@ -1721,8 +1910,10 @@ if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 document.fonts.ready.then(() => {
   initCursor();
   initMagnetic();
+  initHudGlow();
   initHud();
   initHeroScroll();
+  initNavFold();
   initSound();
   initTorxa(); // first of the sections: it changes the height of the page
   initOpeners();

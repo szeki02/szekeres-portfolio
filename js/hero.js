@@ -12,6 +12,8 @@ const SPREAD = 0.55;         // extra radial push so every module reads from the
 // menu layout, as shares of the view height: the band the pieces spread over, and the column offset
 const MENU_BAND = [0.2, 0.16];   // clear of the top / bottom edge
 const MENU_COL = 0.12;
+const COLOR_GAIN = 1.4;   // the concrete's grain and the halftone darken a color; this brings it back to the one on the label
+const GLOW = new THREE.Color('#d3161c');   // the piece picked in the menu turns this red and glows
 const MENU_TURN = 0.4;   // how far a piece's number looks past the viewer, in radians, so the piece keeps its depth
 
 /* ---------------- procedural textures ---------------- */
@@ -154,7 +156,7 @@ export function createHero(canvas) {
   const meshes = [];
   let ready = false;
   // the disassembled pieces double as the project menu: picking, focus and screen anchors
-  const menu = { on: 0, onT: 0, turn: 0, slots: null, forced: -1, onFrame: null, onSelect: null, shown: false };
+  const menu = { on: 0, onT: 0, turn: 0, slots: null, colors: [], forced: -1, onFrame: null, onSelect: null, shown: false };
   // turned so the circular face (four coves meeting) faces right, as on the cover
   const model = new THREE.Group();
   model.rotation.y = Math.PI / 2;
@@ -243,25 +245,58 @@ export function createHero(canvas) {
         face: Math.atan2(plate.normal.x, plate.normal.z), yaw: 0,   // where its number points, and its turn to show it
         apart: 0, seated: true,   // how far out of the cube it is, for the stone sounds
         dim: 0,
+        aura: new THREE.MeshBasicMaterial({ color: '#000000' }),   // its silhouette in the glow's mask
         tint: [mesh.material, ...mesh.children.map((d) => d.material)].flatMap((m) => [m.color, m.emissive]).map((c) => ({ c, base: c.clone() })),
         introAxis: new THREE.Vector3(Math.random() - 0.5, 1, Math.random() - 0.5).normalize(),
       };
       mesh.userData.mod = mod;
+      mesh.layers.enable(1);   // what the glow's mask sees
       modules.push(mod);
       meshes.push(mesh);
     });
     // menu slots run down the exploded stack, top piece first; a piece keeps its slot, as its number
     // is the project that slot opens
     menu.slots = modules.slice().sort((a, b) => b.lift - a.lift);
-    menu.slots.forEach((mod, i) => { mod.slot = i; mod.side = i % 2 ? 1 : -1; });
+    // the zigzag is always the same, top piece (About me) on the right, however the cube is turned as it opens
+    menu.slots.forEach((mod, i) => { mod.slot = i; mod.side = i % 2 ? -1 : 1; });
     ready = true;
+    colorPieces();
   }).catch((err) => console.warn('cube.json failed to load', err));
+
+  // each piece in the color of its project's category; one without a category stays plain concrete
+  function colorPieces() {
+    if (!menu.slots) return;
+    menu.slots.forEach((mod, i) => {
+      if (menu.colors[i]) mod.tint[0].base.set(menu.colors[i]).multiplyScalar(COLOR_GAIN);
+    });
+  }
 
   /* ---------------- halftone post-process ---------------- */
   const rt = new THREE.WebGLRenderTarget(2, 2, { samples: 4, type: THREE.HalfFloatType });
+  // the glow round the picked piece: its silhouette, small, blurred sideways and then upright
+  const glowA = new THREE.WebGLRenderTarget(2, 2), glowB = new THREE.WebGLRenderTarget(2, 2);
+  const blur = new THREE.ShaderMaterial({
+    uniforms: { tMask: { value: null }, uStep: { value: new THREE.Vector2() } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: /* glsl */`
+      uniform sampler2D tMask; uniform vec2 uStep; varying vec2 vUv;
+      void main() {
+        float sum = 0.0, all = 0.0;
+        for (int i = -10; i <= 10; i++) {
+          float w = exp(-float(i * i) / 40.0);
+          sum += texture2D(tMask, vUv + uStep * float(i)).r * w; all += w;
+        }
+        gl_FragColor = vec4(sum / all, 0.0, 0.0, 1.0);
+      }
+    `,
+    depthTest: false,
+    depthWrite: false,
+  });
   const post = new THREE.ShaderMaterial({
     uniforms: {
       tDiffuse: { value: rt.texture },
+      tGlow: { value: glowA.texture },
+      uGlow: { value: 0 },
       uDot: { value: 4.0 },
       uTime: { value: 0 },
       uFade: { value: 1 },
@@ -271,7 +306,7 @@ export function createHero(canvas) {
       void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
     `,
     fragmentShader: /* glsl */`
-      uniform sampler2D tDiffuse; uniform float uDot; uniform float uTime; uniform float uFade;
+      uniform sampler2D tDiffuse; uniform sampler2D tGlow; uniform float uGlow; uniform float uDot; uniform float uTime; uniform float uFade;
       varying vec2 vUv;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
       void main() {
@@ -297,6 +332,11 @@ export function createHero(canvas) {
         float dotm = smoothstep(r + 0.07, r - 0.07, length(g));
         vec3 ink = mix(c.rgb * 1.06, c.rgb * 0.42, dotm * mix(0.85, 0.3, mark));
         vec3 col = mix(bg, ink, a);
+        if (uGlow > 0.0) {
+          // strongest at the piece's edge and weaker over the piece, so its faces keep their shading
+          float g = texture2D(tGlow, vUv).r;
+          col += vec3(0.95, 0.07, 0.09) * smoothstep(0.0, 0.55, g) * mix(0.75, 0.16, smoothstep(0.35, 0.85, g));
+        }
         col += (hash(p + uTime) - 0.5) * 0.04;
         vec2 uv = vUv - 0.5;
         col *= 1.0 - dot(uv, uv) * 0.5;
@@ -308,7 +348,31 @@ export function createHero(canvas) {
   });
   const quadScene = new THREE.Scene();
   const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post));
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post);
+  quadScene.add(quad);
+  function drawGlow() {
+    const glow = modules.reduce((most, mod) => Math.max(most, mod.glow), 0);
+    post.uniforms.uGlow.value = glow > 0.005 ? glow : 0;
+    if (!post.uniforms.uGlow.value) return;
+    modules.forEach((mod) => { mod.aura.color.setScalar(mod.glow); mod.solid = mod.mesh.material; mod.mesh.material = mod.aura; });
+    camera.layers.set(1);
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setClearColor('#000000', 1);
+    renderer.setRenderTarget(glowA);
+    renderer.clear();
+    renderer.render(scene, camera);
+    renderer.shadowMap.autoUpdate = true;
+    camera.layers.set(0);
+    modules.forEach((mod) => { mod.mesh.material = mod.solid; });
+    quad.material = blur;
+    [[glowA, glowB, 1 / glowA.width, 0], [glowB, glowA, 0, 1 / glowA.height]].forEach(([from, to, x, y]) => {
+      blur.uniforms.tMask.value = from.texture;
+      blur.uniforms.uStep.value.set(x, y);
+      renderer.setRenderTarget(to);
+      renderer.render(quadScene, quadCam);
+    });
+    quad.material = post;
+  }
 
   /* ---------------- state + input ---------------- */
   let stone = null;   // { slide(speed), knock(order, landing, delay) }: the sound of the pieces moving
@@ -333,6 +397,8 @@ export function createHero(canvas) {
     renderer.setPixelRatio(dpr);
     renderer.setSize(W, H, false);
     rt.setSize(Math.floor(W * dpr), Math.floor(H * dpr));
+    // sized by the page, not the screen's pixels, so the glow is equally wide on every display
+    [glowA, glowB].forEach((g) => g.setSize(Math.ceil(W / 7), Math.ceil(H / 7)));
     post.uniforms.uDot.value = 3.4 * dpr;
     const aspect = W / H;
     const mobile = aspect < 0.9;
@@ -366,6 +432,8 @@ export function createHero(canvas) {
     setPointer(e);
     state.rotYT = pointer.x * 0.32;
     state.rotXT = -pointer.y * 0.12;
+    // nothing is picked through the note about the cube or an opened picture
+    if (e.target.closest && e.target.closest('.cube-note, .lb')) pointer.set(-9, -9);
     if (dragging) {
       const dx = e.clientX - lastX;
       state.spinV = dx * 0.006;
@@ -375,7 +443,7 @@ export function createHero(canvas) {
     }
   }, { passive: true });
   window.addEventListener('pointerdown', (e) => {
-    if (!(inHero() || menuLive()) || e.button !== 0 || e.target.closest('a, button, .hud')) return;
+    if (!(inHero() || menuLive()) || e.button !== 0 || e.target.closest('a, button, .hud, .cube-note, .lb')) return;
     dragging = true; moved = 0; lastX = e.clientX; downY = e.clientY;
   });
   window.addEventListener('pointerup', (e) => {
@@ -487,6 +555,10 @@ export function createHero(canvas) {
       const dimT = live && hovered && mod !== hovered ? 1 : 0;
       mod.dim += (dimT - mod.dim) * Math.min(1, dt * 6);
       for (const { c, base } of mod.tint) c.copy(base).multiplyScalar(1 - mod.dim * 0.5);
+      // the picked piece turns red and lights up; its number stays white
+      mod.glow = mod.hover * menu.on;
+      mod.mesh.material.color.lerp(GLOW, mod.glow);
+      mod.mesh.material.emissive.lerp(GLOW, mod.glow * 0.4);
 
       // intro: modules descend into place in their assembly order
       const ip = Math.min(1, Math.max(0, (intro.v - mod.order * 0.075) / 0.45));
@@ -564,15 +636,6 @@ export function createHero(canvas) {
     // where each piece sits on screen, for the menu labels
     if (menu.onFrame && menu.slots && (menu.on > 0.005 || menu.shown)) {
       scene.updateMatrixWorld();
-      // each time the menu appears, pieces travel as little as possible: the zigzag starts on
-      // whichever side suits more of them
-      if (!menu.shown) {
-        // where a piece sits once fully apart: model and rig turn about Y, the pointer turns the world
-        const seenX = (mod) => _v.copy(mod.home).addScaledVector(UP, mod.lift).addScaledVector(mod.radial, SPREAD)
-          .applyAxisAngle(UP, model.rotation.y + 0.9 + t * 0.035).applyQuaternion(world.quaternion).dot(CAM_R);
-        const lean = menu.slots.reduce((sum, mod, i) => sum + (i % 2 ? 1 : -1) * seenX(mod), 0);
-        menu.slots.forEach((mod, i) => { mod.side = (i % 2 ? 1 : -1) * (lean < 0 ? -1 : 1); });
-      }
       menu.shown = menu.on > 0.005;
       const anchors = menu.slots.map((mod) => {
         mod.mesh.getWorldPosition(_v).project(camera);
@@ -588,6 +651,7 @@ export function createHero(canvas) {
     renderer.setClearColor(BG, 0);
     renderer.clear();
     renderer.render(scene, camera);
+    drawGlow();
     renderer.setRenderTarget(null);
     renderer.render(quadScene, quadCam);
   }
@@ -608,8 +672,8 @@ export function createHero(canvas) {
     },
     burst,
     setStone(s) { stone = s; },
-    // menu: { onFrame(anchors, on, hovered), onSelect(slot) }
-    setMenu(opts) { Object.assign(menu, opts); },
+    // menu: { colors: [one per slot, '' for concrete], onFrame(anchors, on, hovered), onSelect(slot) }
+    setMenu(opts) { Object.assign(menu, opts); colorPieces(); },
     setMenuOn(v) { menu.onT = v; },
     focusMenu(slot) { menu.forced = slot; },
   };

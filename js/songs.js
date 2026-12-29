@@ -17,13 +17,13 @@
 export const SONGS = [
   { section: 'top',      title: 'Main Menu', by: 'Ace Combat 7', rights: 'Project Aces', file: 'ace-combat-7-main-menu.mp3',
     beat: { at: 76.8, phrase: 19.20115, on: ['about', 'contact'], off: ['experience'] } },   // from 1:17
-  { section: 'cameroon', title: 'Potential', by: 'Alfa Mist', file: 'potential.mp3', level: 0.46 },
-  { section: 'garden',   title: 'Dead Metal', by: 'Rhys Lindsay', file: 'dead-metal.mp3', level: 0.64, under: 2.2 },
   { section: 'studio5',  title: 'Digital Love', by: 'Daft Punk', file: 'digital-love-instrumental.mp3', level: 0.73 },   // instrumental, cut to start at 0:08
   { section: 'studio4',  title: 'Camp Approach', by: 'Chris Remo', file: 'camp-approach.mp3', level: 1.3, under: 2.4 },
+  { section: 'cameroon', title: 'Potential', by: 'Alfa Mist', file: 'potential.mp3', level: 0.46 },
+  { section: 'garden',   title: 'Dead Metal', by: 'Rhys Lindsay', file: 'dead-metal.mp3', level: 0.64, under: 2.2 },
   { section: 'helsinki', title: 'Rosco', by: 'Mabanua', file: 'rosco.mp3', level: 0.44 },   // cut to start at 0:46
-  { section: 'torxa',    title: 'Departure Lounge 2', by: 'Ridge Racer', rights: 'Ridge Racer series', file: 'departure-lounge-2.mp3', level: 0.47 },
   { section: 'grid',     title: 'Isentropic Flow', by: 'FromSoftware', file: 'isentropic-flow.mp3', level: 0.56 },
+  { section: 'torxa',    title: 'Departure Lounge 2', by: 'Ridge Racer', rights: 'Ridge Racer series', file: 'departure-lounge-2.mp3', level: 0.47 },
 ];
 
 // every section a song plays in
