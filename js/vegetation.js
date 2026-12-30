@@ -542,6 +542,7 @@ const VEG_HEAD = /* glsl */`
 uniform float uTime;
 uniform float uClock;
 uniform float uAmp;
+uniform float uWind;   // 1, more in the flood's storm
 attribute vec4 aGrow;   // birth, size after sprouting, size at the new-structure stage, phase
 attribute float aSway;
 float vegGrowth() {
@@ -579,12 +580,13 @@ function injectVeg(mat, uniforms, amp) {
     shader.uniforms.uTime = uniforms.uTime;
     shader.uniforms.uClock = uniforms.uClock;
     shader.uniforms.uAmp = uAmp;
+    shader.uniforms.uWind = uniforms.uWind;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + VEG_HEAD)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         float vg = vegGrowth();
         transformed *= vg;
-        float sw = aSway * uAmp * vg;
+        float sw = aSway * uAmp * vg * uWind;
         float ph = aGrow.w + position.x * 0.7 + position.z * 0.5;
         transformed.x += (sin(uClock * 1.25 + ph + transformed.y * 0.32) + 0.35 * sin(uClock * 3.1 + ph * 2.3)) * sw;
         transformed.z += cos(uClock * 1.05 + ph * 1.7 + transformed.y * 0.28) * sw * 0.6;
@@ -718,7 +720,7 @@ export function buildVegetation({ scene, uniforms, tracks, mats, chunks, focus, 
     if ((T4[k] === 'water' && landDist[k] <= 5) || ((T4[k] === 'ground' || T4[k] === 'pebble') && waterDist[k] <= 1)) {
       if (r() < 0.5 * dens) {
         const wetNow = T4[k] === 'water';
-        reeds.push({ ...cellPos(k, 1.0), y: wetNow ? hy[2][k] - 0.25 : hy[2][k], yaw: r() * 6.28, s: 0.75 + r() * 0.45, grow: [3.1 + r() * 0.6, 0.95, 1.0, r() * 6.28] });
+        reeds.push({ ...cellPos(k, 1.0), y: wetNow ? hy[2][k] - 0.25 : hy[2][k], yaw: r() * 6.28, s: 0.75 + r() * 0.45, grow: [3.55 + r() * 0.1, 0.95, 1.0, r() * 6.28] });
       }
     }
   }
@@ -740,7 +742,7 @@ export function buildVegetation({ scene, uniforms, tracks, mats, chunks, focus, 
   // has passed and reaching full size as the timeline ends. It stands on the courtyard floor, under the roofs
   if (fromLayout && courtyard) {
     const floor = surfaceAt(courtyard.x, courtyard.z, 4, 9);
-    if (floor) willows.push({ x: courtyard.x, y: floor.y, z: courtyard.z, yaw: 0.8, s: 1.6, grow: [3.35, 0.4, 0.4, r() * 6.28], courtyard: true });
+    if (floor) willows.push({ x: courtyard.x, y: floor.y, z: courtyard.z, yaw: 0.8, s: 1.6, grow: [3.65, 1, 1, r() * 6.28], courtyard: true });
   }
   const maxW = fromLayout ? 0 : mobile ? 3 : 5, maxP = fromLayout ? 0 : mobile ? 2 : 4, maxDW = fromLayout ? 0 : mobile ? 2 : 3;
   for (const k of order) {

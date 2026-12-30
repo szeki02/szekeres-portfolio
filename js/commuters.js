@@ -1,15 +1,18 @@
 // The commuter simulation of Design Studio V: 3,754 students of the university over one day in Veszprém.
 // The simulation itself runs in the Veszprem_Commuters project; tools/commuter_data.py packs its result into
-// assets/commuters.json and this file replays it. Units are metres from Building O, north up, and seconds after midnight.
+// assets/commuters.json and this file replays it over the 3D city of js/commuter-scene.js, whose ground
+// (assets/commuters-ground.json) comes from tools/commuter_ground.py. Units are metres from Building O and seconds after midnight.
 import { light } from './device.js';
+import { createScene } from './commuter-scene.js';
 
 const DAY = 86400, STEP = 300;
 // what moves on the map: walking, bike, city bus, coach and train, car
 export const MODES = [['Walking', '#d8b25a'], ['Bike', '#4a86d8'], ['City bus', '#ec4f1c'], ['Coach and train', '#2f9e6e'], ['Car', '#b565a7']];
 const GROUP = [0, 1, 2, 3, 3, 4];      // the simulation's walk, bike, bus, coach, train, car
-// local: Building O in the middle, with the streets around it. The map opens on it
-const VIEWS = { local: [-230, -230, 230, 230], campus: [-420, -230, 760, 560], city: [-1500, -900, 2700, 3850], region: [-36000, -23500, 40500, 28500] };
-const FG = '241,239,234', ORANGE = '#f28a00', MAP = '#151515', QUARTER = '182,215,194', STOP = '#ff3238';
+// local: Building O in the middle, with the streets around it. The map opens on it. Each view: what it holds, then the
+// bearing it is seen from (0 is from the south) and how steeply
+const VIEWS = { local: [-190, -190, 190, 190, 0.38, 0.7], campus: [-330, -190, 690, 520, 0.38, 0.75], city: [-1500, -1100, 2700, 3300, 0.38, 0.8], region: [-33000, -25000, 41000, 25000, 0.2, 0.85] };
+const FG = '241,239,234', ORANGE = '#f28a00', MAP = '#151515', QUARTER = '182,215,194', RED = '255,96,100', STOP = '#ff3238';
 
 export const clock = (s) => { const m = Math.floor(s / 60) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
 
@@ -70,29 +73,17 @@ function unpack(D) {
     return { b: a[0], trips, x: 0, y: 0, leg: null };
   });
 
-  const tiles = new Map(), T = 1000;
-  D.buildings.forEach((b) => {
-    const key = Math.floor(b[0] / T) + ',' + Math.floor(b[1] / T);
-    if (!tiles.has(key)) tiles.set(key, { x: Math.floor(b[0] / T) * T, y: Math.floor(b[1] / T) * T, path: new Path2D() });
-    trace(tiles.get(key).path, b, true);
-  });
-  const roads = new Path2D(), campus = new Path2D();
-  D.roads.forEach((r) => trace(roads, r));
-  D.campus.forEach((r) => trace(campus, r, true));
-  const faculty = D.faculty.map((f) => { const path = new Path2D(); trace(path, f.p, true); return { key: f.k, x: f.c[0], y: f.c[1], path }; });
-  // the streets by how many students use them
-  const flows = [10, 50, 200, 600, Infinity].map(() => new Path2D());
-  for (let i = 0; i < D.flows.length; i += 5) {
-    const n = D.flows[i + 4], p = flows[n < 10 ? 0 : n < 50 ? 1 : n < 200 ? 2 : n < 600 ? 3 : 4];
-    p.moveTo(D.flows[i], D.flows[i + 1]); p.lineTo(D.flows[i + 2], D.flows[i + 3]);
-  }
+  const faculty = D.faculty.map((f) => ({ key: f.k, x: f.c[0], y: f.c[1], p: f.p }));
 
   // how many are on the way at every fifth minute, by mode
   const series = MODES.map(() => new Uint16Array(DAY / STEP + 1));
   students.forEach((s) => s.trips.forEach((t) => t.legs.forEach((l) => {
     for (let k = Math.ceil(l.start / STEP); k * STEP < l.end && k <= DAY / STEP; k++) series[l.group][k]++;
   })));
-  return { students, vehicles, tiles, T, roads, campus, faculty, flows, series, places: D.places, stops: D.stops, quarter: D.quarter, o: faculty.findIndex((f) => f.key === 'O') };
+  return {
+    students, vehicles, faculty, series, houses: D.buildings, roadLines: D.roads, campusRings: D.campus, flowList: D.flows,
+    places: D.places, stops: D.stops, quarter: D.quarter, o: faculty.findIndex((f) => f.key === 'O'),
+  };
 }
 
 // where run r of a vehicle is at time t; it waits at the ends of its line
@@ -116,54 +107,39 @@ function ride(v, r, t, out) {
 
 export function createCommuters(view, { onFrame, still }) {
   const [base, top] = view.querySelectorAll('canvas');
-  const cb = base.getContext('2d', { alpha: false }), ct = top.getContext('2d');
+  const ct = top.getContext('2d');
   const shown = MODES.map(() => true);
-  const eye = { x: 0, y: 0, k: 0.1 };
-  let D = null, W = 0, H = 0, R = 1, raf = 0, last = 0, stale = true, on = false, playing = !still, t = (still ? 7.75 : 7.5) * 3600, speed = 240, preset = 'local', anim = null;
+  const eye = { x: 0, y: 0, k: 0.1, az: 0, el: 1 };
+  let D = null, city = null, W = 0, H = 0, R = 1, raf = 0, last = 0, stale = true, on = false, playing = !still, t = (still ? 7.75 : 7.5) * 3600, speed = 240, preset = 'local', anim = null;
   const fonts = getComputedStyle(document.documentElement);
   const mono = fonts.getPropertyValue('--f-mono'), px = fonts.getPropertyValue('--f-px');
 
-  const X = (x) => (x - eye.x) * eye.k + W / 2, Y = (y) => H / 2 - (y - eye.y) * eye.k;
   const frame = (name) => {
-    const [x0, y0, x1, y1] = VIEWS[name];
-    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, k: Math.min(W / (x1 - x0), H / (y1 - y0)) };
+    const [x0, y0, x1, y1, az, el] = VIEWS[name];
+    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, k: Math.min(W / (x1 - x0), H / (y1 - y0)), az, el };
   };
 
-  function drawBase() {
-    const c = cb, k = eye.k, u = 1 / k;
-    c.setTransform(R, 0, 0, R, 0, 0);
-    c.fillStyle = MAP; c.fillRect(0, 0, W, H);
-    c.setTransform(k * R, 0, 0, -k * R, (W / 2 - eye.x * k) * R, (H / 2 + eye.y * k) * R);
-    // Egyetemváros, the quarter round the university: its ground and its houses are a little greener
-    const quarter = new Path2D(), [qx, qy, qr] = D.quarter;
-    quarter.arc(qx, qy, qr, 0, 7);
-    c.fillStyle = `rgba(${QUARTER},.12)`; c.fill(quarter);
-    // the upper and the lower campus in red
-    c.fillStyle = 'rgba(211,22,28,.38)'; c.fill(D.campus);
-    if (k > 0.05) {
-      c.fillStyle = '#2c2b2a';
-      const x0 = eye.x - W / 2 * u - 400, x1 = eye.x + W / 2 * u + 400, y0 = eye.y - H / 2 * u - 400, y1 = eye.y + H / 2 * u + 400;
-      D.tiles.forEach((b) => { if (b.x + D.T > x0 && b.x < x1 && b.y + D.T > y0 && b.y < y1) c.fill(b.path); });
-      c.save(); c.clip(quarter); c.fillStyle = '#46574c';
-      D.tiles.forEach((b) => { if (Math.abs(b.x + D.T / 2 - qx) < qr + D.T && Math.abs(b.y + D.T / 2 - qy) < qr + D.T) c.fill(b.path); });
-      c.restore();
-    }
-    c.lineCap = c.lineJoin = 'round';
-    c.lineWidth = (k > 0.5 ? 1.4 : 0.7) * u; c.strokeStyle = '#3a3937'; c.stroke(D.roads);
-    [[0.6, .16], [1, .24], [1.8, .32], [3, .4], [4.6, .5]].forEach(([w, a], i) => {
-      c.lineWidth = w * (k > 0.5 ? 1.5 : 1) * u; c.strokeStyle = `rgba(${FG},${a})`; c.stroke(D.flows[i]);
-    });
-    D.faculty.forEach((f, i) => { c.fillStyle = i === D.o ? ORANGE : '#8d8984'; c.fill(f.path); });
-    c.lineWidth = (k > 0.5 ? 2 : 1.4) * u; c.strokeStyle = STOP; c.stroke(D.campus);
-    // bus stops: a small red square each, so that they aren't taken for people
-    if (k > 0.05) {
-      const a = Math.max(3, Math.min(7, 2.4 + k * 5)) * u, b = a + 2 * u;
-      c.fillStyle = MAP; D.stops.forEach(([, x, y]) => c.fillRect(x - b / 2, y - b / 2, b, b));
-      c.fillStyle = STOP; D.stops.forEach(([, x, y]) => c.fillRect(x - a / 2, y - a / 2, a, a));
-    }
+  // bus stops: a small red square each, so that they aren't taken for people
+  function drawStops(c) {
+    if (eye.k < 0.05) return;
+    const a = Math.max(3, Math.min(8, 2.4 + eye.k * 5)), at = [];
+    D.stops.forEach(([, x, y]) => { if (city.point(x, y, 2, q) && q.s > 0.3) at.push([q.x, q.y, a * Math.min(1.25, Math.max(0.5, q.s))]); });
+    c.fillStyle = MAP; at.forEach(([x, y, d]) => c.fillRect(x - d / 2 - 1, y - d / 2 - 1, d + 2, d + 2));
+    c.fillStyle = STOP; at.forEach(([x, y, d]) => c.fillRect(x - d / 2, y - d / 2, d, d));
+  }
+  // everyone inside a faculty building, as a column on its roof that grows with them
+  function drawColumn(c, f, i, n) {
+    if (!n || eye.k < 0.05 || !city.place(f.x, city.tops[i], f.y, q)) return;
+    const { x, y, s } = q, r = Math.max(3, 7 * eye.k * s), e = r * Math.sin(eye.el);
+    if (!city.place(f.x, city.tops[i] + 4 + n * 0.16, f.y, q)) return;
+    const main = i === D.o, ink = main ? '242,138,0' : RED;
+    c.beginPath(); c.ellipse(x, y, r, e, 0, 0, Math.PI); c.lineTo(q.x - r, q.y); c.ellipse(q.x, q.y, r, e, 0, Math.PI, 2 * Math.PI, true); c.closePath();
+    c.fillStyle = `rgba(${ink},.42)`; c.fill();
+    c.beginPath(); c.ellipse(q.x, q.y, r, e, 0, 0, 7);
+    c.fillStyle = `rgba(${ink},.85)`; c.fill();
   }
 
-  const p = { x: 0, y: 0 };
+  const p = { x: 0, y: 0 }, q = { x: 0, y: 0, s: 1 };
   function draw() {
     const c = ct, load = new Map(), inside = new Array(D.faculty.length).fill(0), count = MODES.map(() => 0), dots = MODES.map(() => []), waits = MODES.map(() => []);
     let home = 0, uni = 0, coming = 0, came = 0;     // the last two: on the way to Building O, and arrived there since midnight
@@ -181,46 +157,40 @@ export function createCommuters(view, { onFrame, still }) {
       if (leg.veh >= 0) { const key = leg.veh * 1000 + leg.run; load.set(key, (load.get(key) || 0) + 1); continue; }
       const f = leg.end > leg.start ? (t - leg.start) / (leg.end - leg.start) : 0;
       along(leg.line, leg.line.len * (leg.back ? 1 - f : f), p);
-      const x = X(p.x), y = Y(p.y);
-      if (x > -8 && y > -8 && x < W + 8 && y < H + 8) (leg.mode > 5 ? waits : dots)[leg.group].push(x, y);
+      if (city.point(p.x, p.y, 1.5, q) && q.x > -8 && q.y > -8 && q.x < W + 8 && q.y < H + 8) (leg.mode > 5 ? waits : dots)[leg.group].push(q.x, q.y, Math.min(1.35, Math.max(0.45, q.s)));
     }
 
     c.setTransform(R, 0, 0, R, 0, 0);
     c.clearRect(0, 0, W, H);
-    // everyone inside a faculty building, as a ring that grows with them
-    D.faculty.forEach((f, i) => {
-      if (!inside[i]) return;
-      const r = 2 + Math.sqrt(inside[i]) * Math.min(1.7, Math.max(0.35, eye.k * 2));
-      c.beginPath(); c.arc(X(f.x), Y(f.y), r, 0, 7);
-      c.fillStyle = i === D.o ? 'rgba(242,138,0,.24)' : `rgba(${FG},.12)`; c.fill();
-      c.lineWidth = 1; c.strokeStyle = i === D.o ? ORANGE : `rgba(${FG},.55)`; c.stroke();
-    });
+    drawStops(c);
     const r = eye.k > 0.5 ? 4 : eye.k > 0.06 ? 2.6 : 2.2;
     MODES.forEach(([, colour], g) => {
-      const ring = (list, size) => { c.beginPath(); for (let i = 0; i < list.length; i += 2) { c.moveTo(list[i] + size, list[i + 1]); c.arc(list[i], list[i + 1], size, 0, 7); } };
+      const ring = (list, size, rim = 0) => { c.beginPath(); for (let i = 0; i < list.length; i += 3) { const a = size * list[i + 2] + rim; c.moveTo(list[i] + a, list[i + 1]); c.arc(list[i], list[i + 1], a, 0, 7); } };
       if (waits[g].length) { ring(waits[g], r * 0.8); c.fillStyle = MAP; c.fill(); c.lineWidth = 1.2; c.strokeStyle = colour; c.stroke(); }
-      if (dots[g].length) { ring(dots[g], r + 1); c.fillStyle = MAP; c.fill(); ring(dots[g], r); c.fillStyle = colour; c.fill(); }
+      if (dots[g].length) { ring(dots[g], r, 1); c.fillStyle = MAP; c.fill(); ring(dots[g], r); c.fillStyle = colour; c.fill(); }
     });
+    D.faculty.forEach((f, i) => drawColumn(c, f, i, inside[i]));
     // the riders travel as one badge: the line and how many are on board
     c.textBaseline = 'middle'; c.textAlign = 'left'; c.font = `700 11px ${mono}`;
     [...load].forEach(([key, n]) => {
       const v = D.vehicles[Math.floor(key / 1000)];
       ride(v, key % 1000, t, p);
-      const x = X(p.x), y = Y(p.y);
+      if (!city.point(p.x, p.y, 3, q) || q.s < 0.3) return;
+      const { x, y } = q;
       if (x < -40 || y < -20 || x > W + 40 || y > H + 20) return;
-      const a = c.measureText(v.label).width + 8, b = c.measureText(n).width + 8, l = Math.round(x - (a + b) / 2), q = Math.round(y - 8);
-      c.fillStyle = MAP; c.fillRect(l - 1, q - 1, a + b + 2, 18);
-      c.fillStyle = MODES[v.group][1]; c.fillRect(l, q, a, 16);
-      c.fillStyle = '#0e0e0e'; c.fillText(v.label, l + 4, q + 8.5);
-      c.fillStyle = `rgb(${FG})`; c.fillRect(l + a, q, b, 16);
-      c.fillStyle = '#0e0e0e'; c.fillText(n, l + a + 4, q + 8.5);
+      const a = c.measureText(v.label).width + 8, b = c.measureText(n).width + 8, l = Math.round(x - (a + b) / 2), m = Math.round(y - 8);
+      c.fillStyle = MAP; c.fillRect(l - 1, m - 1, a + b + 2, 18);
+      c.fillStyle = MODES[v.group][1]; c.fillRect(l, m, a, 16);
+      c.fillStyle = '#0e0e0e'; c.fillText(v.label, l + 4, m + 8.5);
+      c.fillStyle = `rgb(${FG})`; c.fillRect(l + a, m, b, 16);
+      c.fillStyle = '#0e0e0e'; c.fillText(n, l + a + 4, m + 8.5);
     });
     drawLabels(c, inside, coming);
     onFrame({ t, count, home, uni, o: inside[D.o], coming, came, playing });
   }
 
   function drawLabels(c, inside, coming) {
-    const taken = [], [bx, by] = [X(D.faculty[D.o].x), Y(D.faculty[D.o].y)];
+    const taken = [], o = D.faculty[D.o], at = (x, y, up) => city.point(x, y, up, q) && q.s > 0.3;
     c.textBaseline = 'middle'; c.textAlign = 'left'; c.lineJoin = 'round';
     const put = (text, x, y, font, colour) => {
       c.font = font;
@@ -230,24 +200,28 @@ export function createCommuters(view, { onFrame, still }) {
       c.lineWidth = 4; c.strokeStyle = 'rgba(21,21,21,.85)'; c.strokeText(text, x, y);
       c.fillStyle = colour; c.fillText(text, x, y);
     };
-    put('BUILDING O', bx + 14, by + 13, `700 12px ${mono}`, ORANGE);
-    if (eye.k > 0.05) put(`${coming} ARRIVING · ${inside[D.o]} INSIDE`, bx + 14, by + 28, `700 11px ${mono}`, `rgb(${FG})`);
-    if (eye.k > 0.05) put('EGYETEMVÁROS', X(D.quarter[0]) - 40, Y(D.quarter[1] - D.quarter[2] * 0.62), `10px ${px}`, `rgb(${QUARTER})`);
-    if (eye.k > 0.4) D.faculty.forEach((f, i) => { if (i !== D.o) put(`${{ AUD: 'AUDITORIUM', LIB: 'LIBRARY' }[f.key] || f.key} ${inside[i] || ''}`, X(f.x) + 8, Y(f.y) - 12, `700 11px ${mono}`, `rgb(${FG})`); });
+    if (city.place(o.x, city.tops[D.o], o.y, q)) {
+      c.font = `700 11px ${mono}`;
+      const wide = eye.k > 0.05 ? c.measureText(`${coming} ARRIVING · ${inside[D.o]} INSIDE`).width : 0;
+      const x = Math.min(q.x + 12 * eye.k * q.s + 10, Math.max(q.x - wide / 2, W - 6 - wide)), low = x < q.x + 10 ? 26 : 0, y = q.y + low;
+      put('BUILDING O', x, y - 8, `700 12px ${mono}`, ORANGE);
+      if (eye.k > 0.05) put(`${coming} ARRIVING · ${inside[D.o]} INSIDE`, x, y + 7, `700 11px ${mono}`, `rgb(${FG})`);
+    }
+    if (eye.k > 0.4) D.faculty.forEach((f, i) => { if (i !== D.o && city.place(f.x, city.tops[i], f.y, q)) put(`${{ AUD: 'AUDITORIUM', LIB: 'LIBRARY' }[f.key] || f.key} ${inside[i] || ''}`, q.x + 8 * eye.k * q.s + 6, q.y, `700 11px ${mono}`, `rgb(${FG})`); });
+    if (eye.k > 0.05 && at(D.quarter[0], D.quarter[1] - D.quarter[2] * 0.62, 0)) put('EGYETEMVÁROS', q.x - 40, q.y, `10px ${px}`, `rgb(${QUARTER})`);
     D.places.forEach(([name, x, y, n, kind]) => {
       if (name === 'Egyetemváros') return;
       const far = kind === 'town' || kind === 'village';
-      if (far ? eye.k > 0.06 : eye.k < 0.05) return;
-      const sx = X(x), sy = Y(y);
-      if (far) { c.fillStyle = `rgba(${FG},.6)`; c.fillRect(sx - 1.5, sy - 1.5, 3, 3); }
-      put(name.replace(/ \(.*\)$/, '').toUpperCase() + (far ? ' ' + n : ''), sx + 6, sy, `10px ${px}`, `rgba(${FG},${kind === 'hub' ? .95 : .7})`);
+      if ((far ? eye.k > 0.06 : eye.k < 0.05) || !at(x, y, 0)) return;
+      if (far) { c.fillStyle = `rgba(${FG},.6)`; c.fillRect(q.x - 1.5, q.y - 1.5, 3, 3); }
+      put(name.replace(/ \(.*\)$/, '').toUpperCase() + (far ? ' ' + n : ''), q.x + 6, q.y, `10px ${px}`, `rgba(${FG},${kind === 'hub' ? .95 : .7})`);
     });
-    if (eye.k > 0.9) D.stops.forEach(([name, x, y]) => put(name.toUpperCase(), X(x) + 9, Y(y), `9px ${px}`, `rgba(${FG},.7)`));
+    if (eye.k > 0.9) D.stops.forEach(([name, x, y]) => { if (at(x, y, 2) && q.s > 0.55) put(name.toUpperCase(), q.x + 9, q.y, `9px ${px}`, `rgba(${FG},.7)`); });
   }
 
   function tick(now) {
     raf = 0;
-    if (!on || !D || !W) return;
+    if (!on || !city || !W) return;
     // a phone draws every other frame
     if (light && playing && !stale && !anim && now - last < 30) { ask(); return; }
     const dt = Math.min(0.1, (now - last) / 1000);
@@ -259,10 +233,11 @@ export function createCommuters(view, { onFrame, still }) {
       eye.k = anim.k * (to.k / anim.k) ** e;
       const w = Math.abs(to.k - anim.k) < 1e-9 ? e : (1 / eye.k - 1 / anim.k) / (1 / to.k - 1 / anim.k);
       eye.x = anim.x + (to.x - anim.x) * w; eye.y = anim.y + (to.y - anim.y) * w;
+      eye.az = anim.az + (to.az - anim.az) * e; eye.el = anim.el + (to.el - anim.el) * e;
       stale = true;
       if (f === 1) anim = null;
     }
-    if (stale) { stale = false; drawBase(); }
+    if (stale) { stale = false; city.look(eye); city.draw(); }
     draw();
     if (playing || anim) ask();
   }
@@ -271,37 +246,50 @@ export function createCommuters(view, { onFrame, still }) {
   function resize() {
     const w = view.clientWidth, h = view.clientHeight;
     R = Math.min(light ? 1.5 : 2, window.devicePixelRatio || 1);
-    if (!w || !h) return;
+    if (!w || !h || !city) return;
     const first = !W || preset;
     W = w; H = h;
-    [base, top].forEach((c) => { c.width = Math.round(W * R); c.height = Math.round(H * R); });
+    top.width = Math.round(W * R); top.height = Math.round(H * R);
+    city.resize(W, H, R);
     if (first && !anim) Object.assign(eye, frame(preset || 'local'));
     stale = true; ask();
   }
   new ResizeObserver(() => { if (on) resize(); }).observe(view);
 
   const zoom = (f, sx = W / 2, sy = H / 2) => {
-    if (!W) return;
-    const x = eye.x + (sx - W / 2) / eye.k, y = eye.y - (sy - H / 2) / eye.k;
-    eye.k = Math.min(4, Math.max(frame('region').k * 0.8, eye.k * f));
-    eye.x = x - (sx - W / 2) / eye.k; eye.y = y + (sy - H / 2) / eye.k;
+    if (!W || !city) return;
+    // what is under the cursor stays there
+    const [x, y] = city.under(sx, sy, eye), k = Math.min(4, Math.max(frame('region').k * 0.8, eye.k * f)), g = eye.k / k;
+    eye.x = x + (eye.x - x) * g; eye.y = y + (eye.y - y) * g; eye.k = k;
     preset = null; anim = null; stale = true; ask();
   };
 
   return {
-    ready: fetch('assets/commuters.json').then((r) => { if (!r.ok) throw new Error(`commuters.json ${r.status}`); return r.json(); }).then((d) => { D = unpack(d); if (on) resize(); return D.series; }),
+    ready: Promise.all(['', '-ground'].map((n) => fetch(`assets/commuters${n}.json`).then((r) => { if (!r.ok) throw new Error(`commuters${n}.json ${r.status}`); return r.json(); })))
+      .then(([d, ground]) => {
+        D = unpack(d); city = createScene(base, D, ground);
+        base.addEventListener('webglcontextrestored', () => { stale = true; ask(); });
+        if (on) resize();
+        return D.series;
+      }),
     // off screen nothing is drawn, and a phone gets the memory of the two canvases back
     setActive(v) {
       if (v === on) return;
       on = v;
-      if (on) { last = performance.now(); resize(); } else if (light) [base, top].forEach((c) => { c.width = c.height = 1; });
+      if (on) { last = performance.now(); resize(); } else if (light && city) { top.width = top.height = 1; city.release(); }
     },
     play(v) { playing = v; last = performance.now(); ask(); },
     setTime(v) { t = Math.max(0, Math.min(DAY - 60, v)); ask(); },
     setSpeed(v) { speed = v; },
     toggle(g) { shown[g] = !shown[g]; ask(); return shown[g]; },
-    go(name) { if (still || !W) { preset = name; resize(); return; } preset = name; anim = { ...eye, to: name, at: performance.now() }; ask(); },
-    pan(dx, dy) { eye.x -= dx / eye.k; eye.y += dy / eye.k; preset = null; anim = null; stale = true; ask(); },
+    go(name) { if (still || !W) { preset = name; resize(); return; } preset = name; eye.az = Math.atan2(Math.sin(eye.az), Math.cos(eye.az)); anim = { ...eye, to: name, at: performance.now() }; ask(); },
+    pan(dx, dy) {
+      const s = Math.sin(eye.az), c = Math.cos(eye.az), a = -dx / eye.k, b = dy / eye.k / Math.max(0.35, Math.sin(eye.el)), lim = 40000;
+      eye.x = Math.max(-lim, Math.min(lim, eye.x + a * c + b * s)); eye.y = Math.max(-lim, Math.min(lim, eye.y - a * s + b * c));
+      preset = null; anim = null; stale = true; ask();
+    },
+    // round the middle of the view, and steeper or flatter
+    turn(dx, dy) { eye.az += dx * 0.006; eye.el = Math.max(0.2, Math.min(1.52, eye.el + dy * 0.005)); preset = null; anim = null; stale = true; ask(); },
     zoom,
     get time() { return t; },
     get playing() { return playing; },

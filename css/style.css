@@ -312,11 +312,21 @@ body.menu-open .menu-overlay { clip-path: inset(0 0 0 0); }
 .cube-note.is-folded .cube-note__card { display: none; }
 .cube-note.is-folded.is-open .cube-note__card { display: block; width: min(320px, calc(100vw - 2 * var(--gutter))); margin-top: 8px; padding: 16px; }
 .cube-note.is-folded :is(.cube-note__meta, .cube-note__txt) { font-size: 12px; }
+/* phones: the pieces fill the view, so the button is a slim tag between the lower marks, in place of the scroll hint, and opens upward */
+.cube-menu.is-narrow .cube-note { left: 50%; top: auto; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); }
+.cube-menu.is-narrow .cube-note__open { position: relative; min-height: 28px; }
+.cube-menu.is-narrow .cube-note__open::after { content: ''; position: absolute; inset: -8px; }   /* the finger gets more than the eye */
+.cube-menu.is-narrow .cube-note__card { position: absolute; left: 50%; bottom: calc(100% + 8px); margin: 0; transform: translateX(-50%); }
+/* narrow phones: one long title (Renaturalisation) held the whole page at 380px, which pushed everything fixed to the bottom off the screen */
+@media (max-width: 379px) {
+  .sol-grid .sol h4 { font-size: 14px; flex-wrap: wrap; }
+  .cube-menu.is-narrow .cube-menu__cats { gap: 9px; font-size: 8px; }
+}
 /* on phones the ghosted name sits right behind the lower pieces; clear it while the menu is up
    (filter, since gsap drives its opacity) */
 @media (max-width: 759px) {
   .hero__name { transition: filter .5s; }
-  body.cube-menu-open .hero__name { filter: opacity(0); }
+  body.cube-menu-open :is(.hero__name, .hero__hint) { filter: opacity(0); }
 }
 
 /* =============== PROJECTS =============== */
@@ -488,11 +498,22 @@ figure figcaption { font-size: 12px; font-style: italic; color: var(--fg-dim); m
 .sol { padding: 22px 22px 22px 0; border-right: 1px solid var(--line); }
 .sol:not(:first-child) { padding-left: 22px; }
 .sol:last-child { border-right: 0; }
-.sol img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; filter: grayscale(1); transition: filter .6s; margin-bottom: 16px; }
+.sol img { width: 100%; aspect-ratio: 1; object-fit: cover; filter: grayscale(1); transition: filter .6s; margin-bottom: 16px; }
 .sol:hover img { filter: none; }
 .sol h4 { font-family: var(--f-mono); text-transform: uppercase; font-size: 16px; display: flex; gap: 10px; align-items: baseline; margin-bottom: 6px; }
 .sol h4 span { font-family: var(--f-px); font-size: 11px; color: var(--acc); }
 .sol p { font-size: 13px; color: var(--fg-dim); line-height: 1.6; }
+/* four columns: the same picture width in each, so the squares match; the dividers stand in the gaps */
+@media (min-width: 1101px) {
+  .sol-grid:not(.sol-grid--3) { column-gap: 44px; }
+  .sol-grid:not(.sol-grid--3) .sol { position: relative; padding-inline: 0; border-right: 0; }
+  .sol-grid:not(.sol-grid--3) .sol:not(:last-child)::after { content: ''; position: absolute; top: 0; bottom: 0; right: -22px; width: 1px; background: var(--line); }
+}
+@media (max-width: 1100px) {
+  .sol-grid:not(.sol-grid--3) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 22px; }
+  .sol-grid:not(.sol-grid--3) .sol { padding-right: 0; }
+}
+@media (min-width: 380px) and (max-width: 480px) { .sol-grid:not(.sol-grid--3) .sol h4 { font-size: 15px; } }
 
 /* life cycle */
 /* pinned 3D stage driven by the timeline bar */
@@ -619,6 +640,14 @@ figure figcaption { font-size: 12px; font-style: italic; color: var(--fg-dim); m
 .axo img { display: block; height: auto; aspect-ratio: 2560 / 1624; }
 .axo video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; pointer-events: none; }
 .axo.is-playing video { opacity: 1; }
+/* phones: only Building O and its three entrances, a square of 960 px at 330, 522 in the 2560 x 1624 picture (NEAR in
+   js/main.js). FULL SCREEN still opens the whole campus */
+@media (max-width: 820px) {
+  .axo { aspect-ratio: 1; overflow: hidden; }
+  .entrances .axo img, .axo:not(.is-cut) video { position: absolute; inset: auto; left: -34.375%; top: -54.375%; width: 266.667%; height: 169.167%; max-width: none; }
+  .axo.is-cut video { opacity: 1; }
+  .entrances .axo .egg { left: 60%; top: 60%; width: max(4.8%, 32px); height: max(7.1%, 40px); }
+}
 .axo__open { position: absolute; right: 12px; bottom: 12px; z-index: 6; padding: 9px 12px; font-size: 10px; background: var(--ink); color: var(--fg); border: 1px solid var(--line-strong); }
 .axo__open:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .axo .lens__glass canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; }
@@ -664,6 +693,14 @@ figure figcaption { font-size: 12px; font-style: italic; color: var(--fg-dim); m
 .commute__zoom [aria-pressed="true"] { color: var(--ink); background: var(--fg); }
 .commute__zoom [data-zoom] { color: var(--fg); }
 .commute__full { position: absolute; right: 12px; bottom: 12px; color: var(--fg); }
+.commute__hint { position: absolute; left: 18px; bottom: 14px; font-size: 10px; color: var(--fg-dim); pointer-events: none; }
+.commute__hint span + span { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .commute__hint { left: 10px; bottom: 60px; font-size: 9px; }
+  .commute__hint span { display: none; }
+  .commute__hint span + span { display: inline; }
+  .is-full .commute__hint { display: none; }
+}
 .commute__time { display: flex; align-items: center; gap: 16px; padding: 16px 18px 0; border-top: 1px solid var(--line); }
 .commute__play { flex: none; width: 44px; height: 44px; display: grid; place-items: center; background: var(--fg); color: var(--ink); }
 .commute__play svg { width: 16px; height: 16px; fill: currentColor; }
@@ -1111,7 +1148,8 @@ body.lb-open .hud, body.lb-open .cursor { visibility: hidden; }
   .mosaic.tx-photos { grid-template-columns: 1fr; }
   .about__portrait { max-width: 420px; }
   .p-open__head { bottom: 270px; }
-  .p-kicker { font-size: 13px; }
+  /* bold and at full strength: on a phone the subtitle runs over the busy part of the picture */
+  .p-kicker { font-size: 13px; font-weight: 600; color: var(--fg); }
   .p-meta { left: var(--gutter); right: var(--gutter); bottom: 64px; max-width: none; gap: 10px 18px; }
   .p-meta dd { font-size: 12px; }
   #torxa:not(.is-live) .p-open { --strip: 262px; }
@@ -1337,4 +1375,32 @@ img[data-crop-edge] { clip-path: inset(calc(var(--oy) * (1 - 1 / var(--z))) calc
   .lc-view::after { height: 56px; }
   .lc-title__name { font-size: 18px; }
   .dc-note { right: auto; top: 40px; max-width: 24ch; font-size: 13px; }
+}
+
+/* =============== picture lists (.program) on phones =============== */
+/* the picture comes first, the names sit under it as small two-column tabs, and the picked one's line lies
+   below them in a space of fixed height, so picking a name never moves the picture */
+@media (max-width: 820px) {
+  .program { position: relative; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; padding-block: 72px 158px; align-items: stretch; }
+  .program--sheet { padding-block: 40px 136px; }
+  .program__list { display: contents; }
+  .program__list .section-tag { grid-column: 1 / -1; order: -2; margin-bottom: 18px; }
+  .program__frame { grid-column: 1 / -1; order: -1; margin: 0 calc(var(--gutter) * -1) 10px; }
+  .prog, .prog:last-child { grid-template-columns: 22px minmax(0, 1fr); gap: 0; align-items: center; min-height: 44px; padding: 6px 0; border-top: 0; border-bottom: 1px solid var(--line); touch-action: manipulation; }
+  .prog.is-active { border-bottom-color: var(--acc); }
+  .prog__n { padding-top: 0; font-size: 10px; }
+  .prog__t { font-size: clamp(12px, 3.3vw, 16px); color: rgba(241, 239, 234, .62); }
+  .prog__d { grid-column: 1 / -1; position: absolute; left: 0; right: 0; bottom: 64px; height: 80px; font-size: 14px; line-height: 1.5; max-height: none; pointer-events: none; }
+  .program--sheet .prog__d { bottom: 56px; height: 66px; }
+  .prog.is-active .prog__d { max-height: none; margin-top: 0; }
+}
+/* a wider phone on its side: names and picture stay side by side, small enough to be seen together */
+@media (min-width: 821px) and (max-height: 500px) and (pointer: coarse) {
+  .program { gap: 28px; padding-block: 64px; }
+  .program__list .section-tag { margin-bottom: 10px; }
+  .prog { grid-template-columns: 26px minmax(0, 1fr); gap: 0; padding: 9px 0; }
+  .prog__n { padding-top: 4px; }
+  .prog__t { font-size: 15px; color: rgba(241, 239, 234, .62); }
+  .prog__d { font-size: 12px; line-height: 1.45; }
+  .prog.is-active .prog__d { margin-top: 2px; }
 }

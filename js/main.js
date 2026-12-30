@@ -791,11 +791,17 @@ function initLens() {
 /* ------------------------------------------------------------------ */
 /* looping animations: loaded when near, playing only while in view    */
 /* ------------------------------------------------------------------ */
+// Phones show the part of the entrances animation around the building, cut from the full-size film so it stays sharp:
+// the film, its first frame, and where the cut lies in the whole picture (the same numbers are in css/style.css, .axo)
+const NEAR = { film: 'assets/video/ds5-axo-near.mp4', still: 'assets/small/ds5-axo-near.webp', x: 330 / 2560, y: 522 / 1624, w: 960 / 2560, h: 960 / 1624 };
 const loops = new WeakMap();   // video -> what the image viewer needs to open it while it plays
 function initLoops() {
-  if (reduced) return;   // the still underneath stays
+  const phone = window.matchMedia('(max-width: 820px)');
   $$('video[data-loop]').forEach((video) => {
     const fig = video.closest('figure');
+    // which film is on the page: the whole campus, or on phones the cut around the building
+    const show = (cut) => { fig.classList.toggle('is-cut', cut); if (cut) video.poster = NEAR.still; else video.removeAttribute('poster'); };
+    if (reduced) { show(phone.matches); return; }   // the still stays
     let near = false, seen = false, held = false;
     const play = () => { if ((seen || held) && video.src) video.play().catch(() => {}); };
     // fetched whole, so it loops cleanly on servers without range requests (serve.ps1)
@@ -807,10 +813,13 @@ function initLoops() {
     const load = () => {
       if (near) return;
       near = true;
-      file(isDesktop() ? video.dataset.loop : video.dataset.loopSmall)
-        .then((url) => { video.src = url; play(); })
+      const cut = phone.matches;
+      show(cut);
+      (cut ? file(NEAR.film).catch(() => file(video.dataset.loopSmall).then((url) => { show(false); return url; })) : file(video.dataset.loop))
+        .then((url) => { if (cut !== phone.matches) { near = false; load(); return; } video.src = url; play(); })
         .catch((err) => { near = false; console.warn('animation unavailable', err); });
     };
+    phone.addEventListener('change', () => { if (video.src) { near = false; load(); } });   // a phone turned on its side
     loops.set(video, {
       full: () => file(video.dataset.loop),
       // keeps it running while it is open in the viewer, wherever the page is scrolled to
@@ -1021,9 +1030,11 @@ function initCycle() {
     const dil = Math.max(0, Math.min(1, u - 3));
     decay.style.height = dil * 100 + '%';
     const s = Math.min(4, Math.round(u));
-    // the decay opens with the flood (lifecycle.js FLOOD), then the structure gives way
-    if (u > 3.02 && u < 3.38) read.textContent = 'FLOODING';
-    else if (u >= 3.38 && u < 3.98) read.textContent = `DILAPIDATION ${Math.round(Math.min(1, (u - 3.38) / 0.6) * 100)}%`;
+    // the decay opens with an ordinary flood, which the building stands through; then comes the once-in-100-years one, and only
+    // at its crest does the structure give way (flood.js FLOOD)
+    if (u > 3.02 && u < 3.2) read.textContent = 'FLOODING';
+    else if (u >= 3.2 && u < 3.56) read.textContent = 'ONCE-IN-100-YEARS FLOOD';
+    else if (u >= 3.56 && u < 3.98) read.textContent = `DILAPIDATION ${Math.round(Math.min(1, (u - 3.56) / 0.42) * 100)}%`;
     else read.textContent = NAMES[s].toUpperCase();
     // the readout shows beside the handle during the flood and the dilapidation, clear of the names above and below
     const event = u > 3.02 && u < 3.98;
@@ -1054,8 +1065,8 @@ function initCycle() {
   setU(0);
 
   // scroll length per transition: the new structure takes longer, so its small parts can be seen falling into place,
-  // and so does the decay, which holds a flood before the collapse
-  const LEG = [1, 1, 1.9, 1.5];
+  // and so does the decay, which holds two floods before the collapse
+  const LEG = [1, 1, 1.9, 2.5];
   const LEG_SUM = LEG.reduce((a, b) => a + b, 0);
   const uOf = (p) => {
     let acc = 0;
@@ -1393,10 +1404,14 @@ function initCommuters() {
     sim.setTime(d ? sim.time + d : e.key === 'Home' ? 0 : 86400);
   });
 
-  // the mouse drags the map; a finger scrolls the page past it, and moves the map once it is full screen
+  // dragging turns the city; with the right button, shift or two fingers it moves. On the page a finger turns it only
+  // sideways, up and down scrolls past it
   const fingers = new Map();
+  let move = false;
+  view.addEventListener('contextmenu', (e) => e.preventDefault());
   view.addEventListener('pointerdown', (e) => {
-    if (!sim || e.target.closest('button') || (!full && e.pointerType !== 'mouse')) return;
+    if (!sim || e.target.closest('button')) return;
+    move = e.button === 2 || e.shiftKey;
     fingers.set(e.pointerId, [e.clientX, e.clientY]);
     view.setPointerCapture(e.pointerId);
   });
@@ -1404,8 +1419,9 @@ function initCommuters() {
     const was = fingers.get(e.pointerId);
     if (!was || !sim) return;
     const other = [...fingers].find(([id]) => id !== e.pointerId);
-    const n = fingers.size > 1 ? 2 : 1;
-    sim.pan((e.clientX - was[0]) / n, (e.clientY - was[1]) / n);
+    const dx = e.clientX - was[0], dy = e.clientY - was[1];
+    if (!dx && !dy) return;
+    if (other) sim.pan(dx / 2, dy / 2); else if (move) sim.pan(dx, dy); else sim.turn(dx, full || e.pointerType === 'mouse' ? dy : 0);
     if (other) {
       const [ox, oy] = other[1], r = view.getBoundingClientRect();
       const d0 = Math.hypot(was[0] - ox, was[1] - oy), d1 = Math.hypot(e.clientX - ox, e.clientY - oy);
@@ -1852,7 +1868,11 @@ function initLightbox() {
     if (still.naturalWidth) paint(still, still.naturalWidth, still.naturalHeight);
     const frame = () => {
       if (source !== video) return;
-      if (video.readyState >= 2 && video.videoWidth) paint(video, video.videoWidth, video.videoHeight);
+      if (video.readyState >= 2 && video.videoWidth) {
+        // the phone's film covers only its part of the picture; the still around it moves once the full film takes over
+        if (!video.closest('.is-cut')) paint(video, video.videoWidth, video.videoHeight);
+        else brush.drawImage(video, NEAR.x * mirror.width, NEAR.y * mirror.height, NEAR.w * mirror.width, NEAR.h * mirror.height);
+      }
       if (film.readyState >= 1 && !started && video.duration) {
         const d = video.duration;
         const late = at < 0 ? 1 : ((video.currentTime - at + d * 1.5) % d) - d / 2;   // > 0 once the page has reached it

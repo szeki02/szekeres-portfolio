@@ -310,7 +310,7 @@
           <div class="section-tag section-tag--dark group-tag"><span class="sq"></span>COMMUTER SIMULATION</div>
           <p class="commute__text" data-reveal>In order to analyse the influx directionality and magnitude of university users I have built a detailed commuting simulation using the publicly available data of the university's dormitory occupancy numbers, Veszprém's public transportation system and regional train and bus schedules. This informed me on further design decisions with the building and its surroundings.</p>
           <div class="commute__box">
-            <div class="commute__view" role="img" aria-label="Map of Veszprém with the students travelling to and from the university through the day">
+            <div class="commute__view" role="img" aria-label="3D map of Veszprém with the students travelling to and from the university through the day">
               <canvas></canvas><canvas></canvas>
               <div class="lc-loading px">LOADING THE CITY<span>…</span></div>
               <div class="commute__now"><b class="commute__clock">07:30</b><dl class="px">
@@ -325,6 +325,7 @@
               <div class="commute__zoom">
                 <button type="button" class="px" data-view="local" aria-label="Building O and its surroundings" aria-pressed="true">LOCAL</button><button type="button" class="px" data-view="campus" aria-pressed="false">CAMPUS</button><button type="button" class="px" data-view="city" aria-pressed="false">CITY</button><button type="button" class="px" data-view="region" aria-pressed="false">REGION</button><button type="button" class="px" data-zoom="1.5" aria-label="Zoom in">+</button><button type="button" class="px" data-zoom="0.6667" aria-label="Zoom out">−</button>
               </div>
+              <span class="commute__hint px"><span>DRAG TO TURN · RIGHT-DRAG TO MOVE</span><span>SWIPE SIDEWAYS TO TURN</span></span>
               <button type="button" class="commute__full px">FULL SCREEN</button>
             </div>
             <div class="commute__time">
@@ -339,7 +340,7 @@
             </div>
             <div class="commute__modes" role="group" aria-label="Show or hide a way of travelling"></div>
           </div>
-          <p class="commute__note px">Streets and buildings © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></p>
+          <p class="commute__note px">Streets and buildings © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · Terrain: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">AWS Terrain Tiles</a> (SRTM, EU-DEM)</p>
         </section>
 
         <!-- concept development -->

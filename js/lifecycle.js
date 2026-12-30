@@ -6,6 +6,7 @@ import { buildVegetation, loadTreeModels, halve } from './vegetation.js';
 import { lead, motion, follow } from './moves.js';
 import { light, release, bytes, fromBase64 } from './device.js';
 import { createView } from './touch-view.js';
+import { FLOOD, floodLevel, storm, strain, createFlood } from './flood.js';
 
 const PER_ROW = 64;   // tracks per texture row
 const TEXELS = 7;     // texels per track
@@ -17,6 +18,8 @@ const OUT = { none: 0, crumble: 1, sink: 2, collapse: 3, swap: 4, fade: 5 };
 const HEADER = /* glsl */`
 uniform sampler2D uTracks;
 uniform float uTime;
+uniform vec3 uStrain;   // the flood pushing on the building: metres of lean at roof height (x, z), the water's level
+uniform vec2 uStream;   // the way the river runs
 attribute float aTrack;
 varying vec3 vRest;
 varying float vDilap;
@@ -73,8 +76,13 @@ vec3 lifeCycle(vec3 p) {
         if (po >= 1.0) return pivot;
         if (ot == 1) { off.y -= (sz.y + 2.0) * po * po; ang += po * 0.9; sc *= 1.0 - 0.5 * po; }
         else if (ot == 2) { off.y -= (sz.y + 0.5) * po; }
-        else if (ot == 3) { off.y -= t5.y * po * po; ang += po * 1.4; sc *= 1.0 - smoothstep(0.7, 1.0, po); }
-        else if (ot == 5) vFade = -(1.0 - po);   // in place, dissolving out (negative: the complementary specks)
+        else if (ot == 3) {
+          // torn off by the flood: it drops to the water and is swept away downstream
+          off.y -= min(t5.y, max(0.0, pivot.y - uStrain.z)) * min(1.0, po * po * 4.0);
+          off.xz += uStream * (10.0 + 26.0 * t5.x) * po * po;
+          ang += po * (1.4 + 3.0 * t5.z); sc *= 1.0 - smoothstep(0.7, 1.0, po);
+        }
+        else if (ot == 5 && po > 0.0) vFade = -(1.0 - po);   // in place, dissolving out (negative: the complementary specks)
       }
     }
   }
@@ -85,9 +93,10 @@ vec3 lifeCycle(vec3 p) {
     float e = pm * pm * (3.0 - 2.0 * pm);
     vec3 ca = t6.xyz;
     q = rotAxis(q - ca, t4.xyz, t4.w * e) + ca + t3.xyz * mix(e, pm * pm, 0.5);
+    q.xz += uStream * 2.2 * sin(3.14159 * pm) * step(0.5, uStrain.z);   // shoved along by the current on its way
   }
   // decay (4): the roofs left standing break open with the same ragged, stained holes once the flood has passed
-  if (t6.w > 3.5) vDilap = smoothstep(3.35, 3.95, u);
+  if (t6.w > 3.5) vDilap = smoothstep(3.58, 3.97, u);
   // demolition: the old roof gives way. Slabs (1) sag from one edge and break open, members (2) hang askew,
   // some members (3) are already gone
   else if (t6.w > 0.5) {
@@ -103,6 +112,8 @@ vec3 lifeCycle(vec3 p) {
     if (t6.w < 1.5) vDilap = amt;
   }
   if (ang != 0.0 || sc != 1.0) q = rotAxis(q - pivot, ax, ang) * sc + pivot;
+  // the new building leans under the flood, more towards the roofs, before anything gives way
+  if (b > 2.5) off.xz += uStrain.xy * smoothstep(4.5, 12.0, p.y);
   return q + off;
 }
 `;
@@ -144,12 +155,14 @@ function inject(material, uniforms, tri = null, flow = null, lift = 0) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTracks = uniforms.uTracks;
     shader.uniforms.uTime = uniforms.uTime;
+    shader.uniforms.uStrain = uniforms.uStrain;
+    shader.uniforms.uStream = uniforms.uStream;
     if (flow) shader.uniforms.uFlood = uniforms.uFlood;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + HEADER + (flow ? 'uniform float uFlood;\n' : ''))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = transformed;\n' + (lift ? `transformed.y += ${lift.toFixed(3)};\n` : '') + 'transformed = lifeCycle(transformed);\n'
-        // the flood lifts the river's surface (its 0.4 m deep base stays put)
-        + (flow ? 'if (transformed.y > -0.3) transformed.y += uFlood;\n' : ''));
+        // in the flood a surface of its own takes over (flood.js), and the river sinks out of its way
+        + (flow ? 'if (transformed.y > -0.3) transformed.y -= min(uFlood * 4.0, 0.95);\n' : ''));
     if (tri) triplanar(shader, tri, uniforms);
     if (flow) riverFlow(shader, flow, uniforms);
     // inserted last, so it lands right after <common>, ahead of the declarations above that use it
@@ -157,13 +170,17 @@ function inject(material, uniforms, tri = null, flow = null, lift = 0) {
       .replace('#include <common>', '#include <common>\n' + FRAG_HEAD)
       .replace('#include <alphamap_fragment>', DILAPIDATE + '#include <alphamap_fragment>');
   };
-  material.customProgramCacheKey = () => 'lifecycle3' + (tri ? (tri.normal ? 'tn' : 't') + (tri.weather ? 'w' : '') : '') + (flow ? 'f' : '') + (lift ? 'l' + lift : '');
+  material.customProgramCacheKey = () => 'lifecycle4' + (tri ? (tri.normal ? 'tn' : 't') + (tri.weather ? 'w' : '') : '') + (flow ? 'f' : '') + (lift ? 'l' + lift : '');
 }
 
 // the Ebro running downstream: foam streaks and glints drift along the river axis, bend around whatever stands
 // in the water at that stage (pier walls, gabions, reed beds), pile up as foam on its upstream face and trail
 // off in a turbulent wake behind it. The obstacles come as a blurred mask per stage (stages 0-3 in tObstA's
 // rgba, stage 4 in tObstB.r) over a square of the river (uObstBox: x0, z0, size)
+function riverSurface(shader, flow, uniforms) {
+  riverFlow(shader, flow, uniforms);
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_HEAD);
+}
 function riverFlow(shader, flow, uniforms) {
   Object.assign(shader.uniforms, { uFlow: flow.dir, uClock: uniforms.uClock, uFlowT: uniforms.uFlowT, uTime: uniforms.uTime, tObstA: flow.obstA, tObstB: flow.obstB, uObstBox: flow.box });
   shader.fragmentShader = shader.fragmentShader
@@ -181,7 +198,10 @@ function riverFlow(shader, flow, uniforms) {
         if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0;
         float s = clamp(uTime, 0.0, 4.0);
         vec4 w = max(vec4(0.0), 1.0 - abs(vec4(s) - vec4(0.0, 1.0, 2.0, 3.0)));
-        return dot(texture2D(tObstA, uv), w) + texture2D(tObstB, uv).r * max(0.0, 1.0 - abs(s - 4.0));
+        vec2 late = texture2D(tObstB, uv).rg;
+        // the flood drowns the pier and the banks, and reaches the building's stilts instead
+        float deep = smoothstep(1.5, 4.0, uFlood);
+        return (dot(texture2D(tObstA, uv), w) + late.r * max(0.0, 1.0 - abs(s - 4.0))) * (1.0 - 0.85 * deep) + late.g * deep;
       }`)
     .replace('#include <map_fragment>', `#include <map_fragment>
       {
@@ -215,6 +235,7 @@ function riverFlow(shader, flow, uniforms) {
         // flood water: silty brown, churning everywhere
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.27, 0.18), fl * 0.75);
         foam = max(foam, smoothstep(0.62, 0.92, vnoise(vec2(q.x - t * 1.2, q.y * 2.2) * 0.6)) * fl * 0.32);
+        // FOAM
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.7, 0.72, 0.66), foam);
         diffuseColor.rgb *= (0.92 + 0.16 * c) * (1.0 - 0.25 * m * (1.0 - fl));   // calmer, darker water inside the reed beds
       }`);
@@ -230,7 +251,7 @@ function triplanar(shader, tri, uniforms) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uTime;')
       .replace('#include <alphamap_fragment>', `{
-        float wx = smoothstep(3.3, 4.0, uTime);   // after the flood
+        float wx = smoothstep(3.6, 4.0, uTime);   // after the flood
         float moss = smoothstep(0.45, 0.75, vnoise(vRest.xz * 0.5));
         diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.62, 0.62, 0.58), vec3(0.42, 0.5, 0.3), moss), wx);
       }
@@ -293,14 +314,6 @@ function zOrder(mat, name) {
   mat.polygonOffsetUnits = -2 * L;
 }
 
-// the flood at the start of the decay: the river climbs FLOOD.peak m over the first part of the transition,
-// stands high while the structure gives way, then drains; its surface runs FLOOD.speed times faster at the peak
-const FLOOD = { peak: 2.4, rise: [3.0, 3.25], drain: [3.62, 3.92], speed: 3.5 };
-function floodLevel(u) {
-  const s = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  return FLOOD.peak * s(FLOOD.rise[0], FLOOD.rise[1], u) * (1 - s(FLOOD.drain[0], FLOOD.drain[1], u));
-}
-
 // What the pieces sound like as they come and go, and how many of a kind are heard in one transition.
 const MOST = { rubble: 18, fence: 16, wood: 32, crack: 18, tick: 10, block: 10, steel: 4, thatch: 6 };
 const MATTER = { wood: 'wood', stilts: 'wood', thatch: 'thatch', 'solar sail support': 'steel', Glass: 'tick', 'gabion basket': 'rubble', 'pebbly?': 'rubble', 'drystack brick': 'block' };
@@ -313,8 +326,8 @@ const LAG = { crumble: [0.03, 0.08], brush: [0.04, 0.08], water: [0.12, 0.2], bi
 
 // how loud the river is: a quiet flow at all times, a rush in the flood; and the birds, which come as the water drains
 const RIVER = 0.06;
-const riverSound = (u) => RIVER + (1 - RIVER) * Math.pow(floodLevel(u) / FLOOD.peak, 1.5);
-const birdSound = (u) => Math.min(1, Math.max(0, (u - 3.7) / 0.25));
+const riverSound = (u) => RIVER + (1 - RIVER) * Math.pow(floodLevel(u) / FLOOD.crest, 1.2);
+const birdSound = (u) => Math.min(1, Math.max(0, (u - 3.82) / 0.16));
 
 // deterministic random so the choreography is the same on every visit
 function rng(seed) {
@@ -342,7 +355,8 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
   const camera = new THREE.PerspectiveCamera(30, 1, 15, 1200);
 
   // a weaker sky fill against a strong sun: shadows stay dark enough to read
-  scene.add(new THREE.HemisphereLight('#eef2f6', '#4a4238', 0.45));
+  const sky = new THREE.HemisphereLight('#eef2f6', '#4a4238', 0.45);
+  scene.add(sky);
   const sun = new THREE.DirectionalLight('#fff3e2', 3.8);
   sun.castShadow = true;
   sun.shadow.mapSize.set(mobile ? 2048 : 4096, mobile ? 2048 : 4096);
@@ -353,8 +367,9 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
   scene.add(sun, sun.target);
 
   // uFlood: metres the river stands above normal; uFlowT: distance its surface has travelled (speeds up in the flood)
-  const uniforms = { uTracks: { value: null }, uTime: { value: 0 }, uClock: { value: 0 }, uFlood: { value: 0 }, uFlowT: { value: 0 } };
-  let vegInfo = null, flowDirDbg = null, riverDbg = null;
+  const uniforms = { uTracks: { value: null }, uTime: { value: 0 }, uClock: { value: 0 }, uFlood: { value: 0 }, uFlowT: { value: 0 },
+    uStrain: { value: new THREE.Vector3() }, uStream: { value: new THREE.Vector2(1, 0) }, uWind: { value: 1 } };
+  let flood = null, vegInfo = null, flowDirDbg = null, riverDbg = null;
   const view = createView();
   const state = { u: 0, uT: 0, heard: 0, active: false, ready: false, w: 1, h: 1, az: 0, azT: 0, drag: false, zoom: 1 };
   const anchors = [];
@@ -395,7 +410,7 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
     // (12 m cells), so old and new cross-fade in step
     const decaySwap = (c) => {
       const h = Math.sin(Math.round(c[0] / 12) * 127.1 + Math.round(c[2] / 12) * 311.7) * 43758.5453;
-      return 0.45 + 0.18 * (h - Math.floor(h));
+      return FLOOD.breaks - 3 + 0.02 + 0.11 * (h - Math.floor(h));
     };
     // the old club building, under its canopy (Rhino colour 205,203,171)
     const canopyTracks = tracks.filter((t) => t[0] === 0 && mats[t[2]].rgb.join() === '205,203,171');
@@ -431,7 +446,7 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
         else if (d === 0) { outT = OUT.crumble; dOut = r2 * 0.35; dur = 0.35; }
         // the new roofs (everything up at roof level) fade out as their decayed panels fade in, in step
         else if (d === 3 && c[1] - size[1] / 2 > 9.5) { outT = OUT.fade; dOut = decaySwap(c); dur = 0.3; }
-        else if (d === 3) { outT = tiny ? OUT.sink : OUT.collapse; dOut = 0.4 + r2 * 0.3; }
+        else if (d === 3) { outT = tiny ? OUT.sink : OUT.collapse; dOut = FLOOD.breaks - 3 + r2 * 0.14; }
         else { outT = OUT.sink; dOut = r2 * 0.3; }
       }
       const bottom = c[1] - size[1] / 2;
@@ -451,7 +466,7 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
       put(1, size[0], size[1], size[2], d);
       put(2, inT, outT, Math.min(dIn, 1 - dur), Math.min(dOut, 1 - dur));
       if (move) {
-        const delay = Math.min(0.4 + rand() * 0.25, 1 - 0.35);
+        const delay = Math.min(FLOOD.breaks - 3 + rand() * 0.09, 1 - 0.35);
         put(3, move.cb[0] - move.ca[0], move.cb[1] - move.ca[1], move.cb[2] - move.ca[2], delay);
         put(4, move.axis[0], move.axis[1], move.axis[2], move.ang);
         put(6, move.ca[0], move.ca[1], move.ca[2], dilap);
@@ -504,6 +519,9 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
         crumble.add(from, from + len, w * far, (p) => p);
       }
     });
+    // the trunks the flood drives against the stilts
+    const late = tracks.filter((t) => t[0] === 3), mid = [0, 2].map((k) => late.reduce((sum, t) => sum + t[3][k], 0) / late.length);
+    [3.33, 3.37, 3.4, 3.44, 3.47, 3.51].forEach((u, k) => hear(k % 2 ? 'crack' : 'wood', u, [mid[0], 7, mid[1]], 20));
     sounds = lead(heard, (key) => MOST[key.split(' ')[0]]);
     crumble.finish();
     const tex = new THREE.DataTexture(data, PER_ROW * TEXELS, rows, THREE.RGBAFormat, THREE.FloatType);
@@ -794,6 +812,14 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
           }
         }
       };
+      // the stilts, for the flood: every post that crosses the height it climbs to
+      const posts = tracks.filter((t) => t[0] === 3 && mats[t[2]].name === 'stilts' && t[4][1] > 2 && t[4][0] < 4 && t[4][2] < 4 && t[3][1] - t[4][1] / 2 < 6.5 && t[3][1] + t[4][1] / 2 > 6.5).map((t) => [t[3][0], t[3][2]]);
+      const inFlood = new Float32Array(R * R);
+      for (const [x, z] of posts) {
+        const i = Math.floor((x - x0) / cell), j = Math.floor((z - z0) / cell);
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (i + di >= 0 && j + dj >= 0 && i + di < R && j + dj < R) inFlood[(j + dj) * R + i + di] = 1;
+      }
+      masks.push(inFlood);
       masks.forEach(blur);
       const pack = (list) => {
         const out = new Uint8Array(R * R * 4);
@@ -804,10 +830,23 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
         return tex;
       };
       riverU.obstA.value = pack(masks.slice(0, 4));
-      riverU.obstB.value = pack([masks[4]]);
+      riverU.obstB.value = pack([masks[4], masks[5]]);
       shaderTextures.push(riverU.obstA.value, riverU.obstB.value);
       riverU.box.value.set(x0, z0, 2 * half, 2 * half);
       riverDbg = { ms: Math.round(performance.now() - t0), waterTop, cover: masks.map((m) => Math.round(m.reduce((s, v) => s + (v > 0.3 ? 1 : 0), 0) / (R * R) * 100)) };
+
+      // ---- the flood's own water, over the whole footprint of the model (the river's box) ----
+      const F = flowDir.value, P = new THREE.Vector2(-F.y, F.x);
+      let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+      raw.forEach((ch) => { if (ch.water) for (let i = 0; i < ch.pos.length; i += 3) {
+        const a = ch.pos[i] * F.x + ch.pos[i + 2] * F.y, b = ch.pos[i] * P.x + ch.pos[i + 2] * P.y;
+        a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b);
+      } });
+      uniforms.uStream.value.copy(F);
+      flood = createFlood({
+        scene, uniforms, mobile, F, P, corner: new THREE.Vector2(F.x * a0 + P.x * b0, F.y * a0 + P.y * b0), size: [a1 - a0, b1 - b0],
+        level: waterTop, stilts: posts, rand: rng(1961), surface: (shader) => riverSurface(shader, riverU, uniforms),
+      });
     }
 
     scene.fog = new THREE.Fog(bg, radius * 2.2, radius * 5.5);
@@ -834,7 +873,7 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
     const el = THREE.MathUtils.degToRad(28 + 14 * Math.sin(Math.PI * k));
     return out.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
   }
-  const SUN_HIGH = new THREE.Color('#fff3e2'), SUN_LOW = new THREE.Color('#ffc58a');
+  const SUN_HIGH = new THREE.Color('#fff3e2'), SUN_LOW = new THREE.Color('#ffc58a'), STORM = new THREE.Color('#cfdbe6');
   function placeSun(u) {
     const d = sunDir(u, sunTmp);
     sun.position.copy(d).multiplyScalar(radius * 3).add(focus);
@@ -842,6 +881,11 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
     const k = THREE.MathUtils.clamp((d.y - 0.35) / 0.5, 0, 1);
     sun.color.copy(SUN_LOW).lerp(SUN_HIGH, k);
     sun.intensity = 3.4 + 0.6 * k;
+    // storm clouds over the flood: a paler sun, colder light
+    const st = storm(u);
+    sun.intensity *= 1 - 0.55 * st;
+    sun.color.lerp(STORM, 0.7 * st);
+    sky.intensity = 0.45 + 0.45 * st;
   }
 
   function resize() {
@@ -875,7 +919,14 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
     uniforms.uTime.value = state.u;
     uniforms.uClock.value = clock.elapsedTime;
     uniforms.uFlood.value = floodLevel(state.u);
-    uniforms.uFlowT.value += dt * 2.0 * (1 + (FLOOD.speed - 1) * uniforms.uFlood.value / FLOOD.peak);
+    uniforms.uFlowT.value += dt * 2.0 * (1 + (FLOOD.speed - 1) * uniforms.uFlood.value / FLOOD.crest);
+    uniforms.uWind.value = 1 + 2.2 * storm(state.u);
+    {
+      // leaning with the current and shuddering under the blows
+      const push = strain(state.u), t = clock.elapsedTime, F = uniforms.uStream.value;
+      const by = push * (1 + 0.22 * Math.sin(t * 9) * Math.sin(t * 2.3)), side = push * 0.2 * Math.sin(t * 7.1);
+      uniforms.uStrain.value.set(F.x * by - F.y * side, F.y * by + F.x * side, uniforms.uFlood.value > 0.05 ? 0.77 + uniforms.uFlood.value : 0);
+    }
     placeSun(state.u);
 
     // camera from the river side, looking back at the site; a slow sway plus the visitor's drag
@@ -887,6 +938,7 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
     camera.position.set(focus.x + Math.sin(ang) * dist, focus.y + dist * 0.85, focus.z + Math.cos(ang) * dist);
     camera.lookAt(focus.x, focus.y - radius * 0.05, focus.z);
     view.apply(camera, state.w, state.h, dt, camera.aspect < 1 ? UPRIGHT : WHOLE);
+    if (flood) flood.update(state.u, camera, renderer.domElement.height);
     renderer.render(scene, camera);
     if (play) {
       // asked for a little early, where the timeline will be by the time the sound is out of the speakers
@@ -896,7 +948,7 @@ export function createLifecycle(canvas, { mobile = false, sound = null } = {}) {
       state.heard = heardAt;
       sound.bed('crumble', pace * crumble.at(heardAt), 1, LAG.crumble);
       sound.bed('brush', pace * brush.at(heardAt), 1, LAG.brush);
-      sound.bed('water', riverSound(heardAt), 1, LAG.water);
+      sound.bed('water', riverSound(heardAt), 1 + 0.35 * storm(heardAt), LAG.water);   // louder still in the storm
       sound.bed('birds', birdSound(heardAt), 1, LAG.birds);
     }
 
