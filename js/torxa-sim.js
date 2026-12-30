@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { unpack, createSurface, MAX_POINTS, PATH } from './torxa-flow.js';
 import { bytes, fromBase64 } from './device.js';
+import { t as tr } from './i18n.js';
 
 const LOOP = 15, FILE = 'assets/torxa/flow';
 const CYC = [1, 1, 2, 1, 1, 2, 1], // rounds each parcel makes in one loop, and where in its round it starts
@@ -154,13 +155,13 @@ export function createSimulation(box, stage, { reduced, dragToTurn, newTurn, res
       tip.position.set(...e.c);
       tip.scale.set(...e.r);
     });
-    say(`Baked simulation, one loop in 15 s · trace ${Math.round(t * 100)}% drawn`);
+    say(tr('Baked simulation, one loop in 15 s · trace #% drawn').replace('#', Math.round(t * 100)));
   }
 
   stage.add({
     canvas,
     near: () => {
-      say('Loading the simulation…');
+      say(tr('Loading the simulation…'));
       bytes(`${FILE}.bin`, () => fetch(`${FILE}.json`).then((r) => { if (!r.ok) throw new Error(`${FILE} ${r.status}`); return r.json(); }).then((j) => fromBase64(j.data)))
         .then((buf) => {
           flow = unpack(buf);
@@ -172,7 +173,7 @@ export function createSimulation(box, stage, { reduced, dragToTurn, newTurn, res
           };
           more();
         })
-        .catch((err) => { console.warn('TORXA simulation', err); say('The simulation could not be loaded.'); });
+        .catch((err) => { console.warn('TORXA simulation', err); say(tr('The simulation could not be loaded.')); });
     },
     ready: () => !!sim,
     draw(renderer, w, h, now, dt) {

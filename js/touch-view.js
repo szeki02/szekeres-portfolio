@@ -1,6 +1,8 @@
 // Zooming and moving about in the two animated diagrams (Design Studio V development cycle, Design Studio IV life
 // cycle). The scene keeps its own camera; this only picks the part of its picture that fills the window, so lines
 // and textures are drawn sharp at every zoom.
+import { t, translate } from './i18n.js';
+
 const MAX = 6;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -45,9 +47,10 @@ export function touchView(el, scene) {
   const ui = document.createElement('div');
   ui.className = 'lc-zoom';
   ui.innerHTML = '<button type="button" data-z="in" aria-label="Zoom in">+</button><button type="button" data-z="out" aria-label="Zoom out">−</button><button type="button" data-z="reset" aria-label="Reset the view" disabled>↺</button>';
+  translate(ui);
   const hint = document.createElement('p');
   hint.className = 'lc-hint px';
-  hint.textContent = 'SWIPE TO TURN, PINCH TO ZOOM';
+  hint.textContent = t('SWIPE TO TURN, PINCH TO ZOOM');
   hint.setAttribute('aria-hidden', 'true');
   el.append(ui, hint);
   const reset = ui.querySelector('[data-z="reset"]');
@@ -58,7 +61,7 @@ export function touchView(el, scene) {
     el.classList.toggle('is-zoomed', view.own);
     if (view.own && told < 2) {
       told = 2;
-      hint.textContent = 'MOVE WITH TWO FINGERS';
+      hint.textContent = t('MOVE WITH TWO FINGERS');
       hint.classList.remove('is-off');
       setTimeout(() => hint.classList.add('is-off'), 3500);
     } else if (!told && turned) { told = 1; hint.classList.add('is-off'); }

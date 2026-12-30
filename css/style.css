@@ -22,7 +22,7 @@
 
   --f-mono: 'Space Mono', ui-monospace, monospace;
   --f-body: 'Poppins', system-ui, sans-serif;
-  --f-px: 'Silkscreen', 'Space Mono', monospace;
+  --f-px: 'Silkscreen', 'Pixel HU', 'Space Mono', monospace;   /* Pixel HU: the letters ő and ű, in index.html */
 
   --gutter: clamp(16px, 4vw, 64px);
   /* the site deliberately commits to one dark look (with paper sections) */
@@ -138,6 +138,12 @@ main { position: relative; z-index: 1; }
 .hud__logo { display: inline-flex; align-items: center; gap: 10px; font-family: var(--f-px); font-size: 14px; justify-self: start; }
 .logo-block { width: 18px; height: 18px; background: #fff; display: inline-block; position: relative; }
 .logo-block::after { content: ''; position: absolute; right: -6px; bottom: -6px; width: 9px; height: 9px; background: #fff; }
+.lang-pick { display: flex; font-family: var(--f-px); font-size: 12px; line-height: 1; pointer-events: auto; }
+.lang-pick a { position: relative; padding: 10px 6px; opacity: .5; }
+.lang-pick a:hover, .lang-pick a[aria-current] { opacity: 1; }
+.lang-pick a[aria-current]::after { content: ''; position: absolute; left: 6px; right: 7px; bottom: 5px; height: 1.5px; background: currentColor; }
+.lang-pick a:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.hud__start { justify-self: start; display: flex; align-items: center; gap: clamp(12px, 1.8vw, 26px); margin-block: -10px; }
 .hud__chapter { font-family: var(--f-px); font-size: 12px; display: flex; gap: 10px; overflow: hidden; height: 16px; }
 .hud__chapter span { display: inline-block; }
 .hud__links { justify-self: end; position: relative; display: grid; align-items: center; justify-items: end; }
@@ -148,7 +154,7 @@ main { position: relative; z-index: 1; }
 .hud__nav a:hover::after { transform: scaleX(1); transform-origin: left; }
 /* past the hero the links squeeze into the registration mark, which rides up from the hero to take
    their place; pointing at it or pressing it lets them out again beside it */
-.hud__nav { transform-origin: calc(100% - 17px) 50%; transition: transform .6s var(--ease), opacity .6s var(--ease), visibility 0s; }
+.hud__nav { transform: translateX(0) scaleX(1); transform-origin: calc(100% - 17px) 50%; transition: transform .6s var(--ease), opacity .6s var(--ease), visibility 0s; }
 .hud__cross { position: relative; z-index: 1; width: 34px; height: 34px; margin-block: -12px; visibility: hidden; }
 .hud__cross::after { content: ''; position: absolute; inset: -8px; }
 .hud__cross i { position: absolute; inset: 0; translate: 0 var(--ride, 0px); transition: rotate .6s var(--ease); }
@@ -157,13 +163,29 @@ main { position: relative; z-index: 1; }
 .hud__cross i::after { top: 50%; left: 0; height: 1.5px; width: 100%; transform: translateY(-50%); }
 .hud__cross:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 body.nav-folded .hud__cross { visibility: inherit; }
-body.nav-folded .hud__nav { transform: scaleX(0); opacity: 0; visibility: hidden; transition-delay: 0s, 0s, .6s; }
-body.nav-folded.nav-open .hud__nav { transform: translateX(-58px); opacity: 1; visibility: inherit; transition-delay: 0s; }
+body.nav-folded .hud__nav { transform: translateX(0) scaleX(0); opacity: 0; visibility: hidden; transition-delay: 0s, 0s, .6s; }
+body.nav-folded.nav-open .hud__nav { transform: translateX(-58px) scaleX(1); opacity: 1; visibility: inherit; transition-delay: 0s; }
 body.nav-folded.nav-open .hud__links { pointer-events: auto; }
 body.nav-folded.nav-open .hud__links::before { content: ''; position: absolute; inset: -22px -12px -22px -70px; }
 body.nav-folded.nav-open .hud__cross i { rotate: 45deg; }
+@media (max-width: 1000px) { body.nav-open .hud__chapter { visibility: hidden; } }   /* no room for both */
 @media (min-width: 821px) { body.nav-folded .hero .mark--tr { visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .hud__nav, .hud__cross i { transition: none; } }
+/* the mini progress bar in the margin under the cross: a number per project, the current one lit, and a red line
+   down the side that fills as the project is read (--p, from initJump). Each number jumps to its project, the names
+   come out while the bar is pointed at. On a dark chip like the player, readable over anything */
+.jump { --row: 25px; --w: min(32px, var(--gutter)); position: fixed; z-index: 119; top: calc(68px + env(safe-area-inset-top, 0px)); right: calc((var(--gutter) - var(--w)) / 2); width: var(--w); color: #fff; visibility: hidden; }
+.jump a { position: relative; display: grid; place-items: center; height: var(--row); padding-right: 3px; background: #0e0e0e; opacity: 0; transform: translateY(-14px); transition: opacity .3s, transform .45s var(--ease-out); }
+.jump a[aria-current] { background: var(--fg); color: var(--ink); }
+.jump a::before, .jump a::after { content: ''; position: absolute; right: 0; top: 0; width: 3px; height: 100%; background: #55524e; }
+.jump a::after { background: var(--red); transform: scaleY(var(--p, 0)); transform-origin: top; }
+.jump__name { position: absolute; right: 100%; top: 0; width: 164px; height: 100%; padding-left: 12px; display: flex; align-items: center; white-space: nowrap; background: inherit; visibility: hidden; clip-path: inset(0 0 0 100%); transition: clip-path .35s var(--ease-out), visibility 0s .35s; }
+.jump a:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
+body.nav-folded:not(.is-loading, .lb-open) .jump { visibility: visible; }
+body.nav-folded .jump a { opacity: 1; transform: none; transition-delay: calc(.35s + var(--i) * .04s); }
+.jump:is(:hover, :has(:focus-visible)) .jump__name { visibility: inherit; clip-path: inset(0); transition-delay: 0s; }
+@media (max-width: 820px) { .jump { display: none; } }   /* there the menu button's screen has the projects */
+@media (prefers-reduced-motion: reduce) { .jump a, .jump__name { transition: none; } }
 .hud__menu { display: none; justify-self: end; width: 34px; height: 22px; position: relative; }
 .hud__menu span { position: absolute; left: 0; right: 0; height: 2px; background: #fff; transition: transform .4s var(--ease); }
 .hud__menu span:first-child { top: 5px; } .hud__menu span:last-child { bottom: 5px; }
@@ -182,6 +204,16 @@ body.menu-open .hud__menu span:last-child { transform: translateY(-5px) rotate(-
 }
 .menu-overlay a { font-family: var(--f-mono); font-weight: 700; font-size: 13vw; line-height: 1; text-transform: uppercase; color: var(--ink); }
 body.menu-open .menu-overlay { clip-path: inset(0 0 0 0); }
+.menu-overlay__jump { margin: 6px 0 18px; padding-left: 14px; border-left: 1.5px solid var(--ink); display: grid; }
+.menu-overlay .menu-overlay__jump a { display: flex; align-items: center; gap: 14px; min-height: 40px; font-size: 16px; }
+.menu-overlay__jump .px { font-weight: 400; }
+@media (max-height: 640px) {
+  .menu-overlay { justify-content: flex-start; overflow-y: auto; padding-top: 76px; }
+  .menu-overlay > a { font-size: min(13vw, 40px); }
+  .menu-overlay__jump { margin: 2px 0 8px; }
+  .menu-overlay .menu-overlay__jump a { min-height: 34px; }
+}
+@media (max-height: 640px) and (orientation: landscape) { .menu-overlay__jump { grid-template-columns: 1fr 1fr; } }
 
 /* =============== HERO =============== */
 .hero { position: relative; height: 100vh; height: 100svh; min-height: 560px; overflow: hidden; color: var(--fg); user-select: none; -webkit-user-select: none; }
@@ -1527,3 +1559,81 @@ img[data-crop-edge] { clip-path: inset(calc(var(--oy) * (1 - 1 / var(--z))) calc
   .lift__btn { min-height: 40px; }
   .lift__side { min-width: 0; }
 }
+
+/* =============== PIXEL GLOBES ON THE PROJECT COVERS (js/globes.js) =============== */
+.p-where { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 16px; pointer-events: none; }
+.p-where canvas, #torxa .p-where canvas { flex: none; width: 108px; height: 108px; image-rendering: pixelated; }   /* 3 screen pixels to one */
+/* the letters carry a dark pixel outline of their own, so they read over any picture without a box behind them */
+.p-where, .places__stage { --edge:
+  2px 0 var(--ink), -2px 0 var(--ink), 0 2px var(--ink), 0 -2px var(--ink), 2px 2px var(--ink), -2px 2px var(--ink), 2px -2px var(--ink), -2px -2px var(--ink),
+  1px 2px var(--ink), -1px 2px var(--ink), 1px -2px var(--ink), -1px -2px var(--ink), 2px 1px var(--ink), -2px 1px var(--ink), 2px -1px var(--ink), -2px -1px var(--ink); }
+.p-where > div { padding-bottom: 2px; text-shadow: var(--edge); }
+.p-where .px { font-size: 16px; line-height: 1.2; }   /* the size at which the letters' own pixels are two screen pixels */
+.p-where .p-num, #torxa .p-where .p-num { margin-bottom: 3px; }
+.p-where__name { display: block; }
+/* TORXA's cover without WebGL has its facts in a strip: the globe stands on top of it */
+#torxa:not(.is-live) .p-where { position: absolute; left: 0; bottom: calc(100% + 24px); margin: 0; width: max-content; }
+@media (max-width: 820px), (max-height: 620px) {
+  .p-where { margin-bottom: 12px; }
+  .p-where canvas, #torxa .p-where canvas { width: 72px; height: 72px; }
+}
+
+/* =============== THE GLOBE WITH EVERY PROJECT'S PLACE (js/places.js) =============== */
+.places { position: relative; z-index: 2; background: var(--ink); padding: clamp(110px, 16vh, 180px) 0 clamp(70px, 10vh, 120px); overflow: hidden; }
+.places__grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; column-gap: clamp(24px, 5vw, 90px); }
+.places__view { grid-column: 2; grid-row: 1 / 3; }
+.places__stage { --d: min(76vh, 54vw, 760px); position: relative; width: var(--d); height: var(--d); container: places / inline-size; display: grid; place-items: center; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.places__stage canvas { display: block; image-rendering: pixelated; border-radius: 50%; }
+.places__stage canvas:focus-visible { outline: 2px solid var(--fg); outline-offset: 4px; }
+.places__stage svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.places__stage line { stroke-width: 1.5; transition: opacity .2s; }
+.places__stage line.is-on { stroke-width: 3; }
+/* the number stands centred on the end of its line, the name runs away from the globe's middle */
+.places__pin { position: absolute; left: -17px; top: -15px; display: flex; align-items: center; height: 30px; text-shadow: var(--edge); font-size: 16px; white-space: nowrap; transition: opacity .2s; }
+.places__pin.is-left { left: auto; right: calc(100% - 17px); flex-direction: row-reverse; }
+.places__pin::after { content: ''; position: absolute; inset: -7px -4px; }   /* a finger's worth of room */
+.places__pin b { width: 36px; text-align: center; font-weight: 400; color: var(--acc); }
+.places__pin span { padding-right: 10px; }
+.places__pin.is-left span { padding: 0 0 0 10px; }
+.places__pin.is-on { z-index: 2; }
+@media (hover: hover) and (pointer: fine) { .places .places__pin:hover { text-shadow: var(--edge), 0 0 10px var(--glow-soft), 0 0 22px var(--glow-soft); } }
+/* GRID 808, off the planet: the structure floats in the empty corner, its number above it */
+.places__pin.is-off { left: 4%; top: 2%; }
+#places .places__craft { position: absolute; left: 0; top: calc(100% + 10px); width: 36px; height: 36px; border-radius: 0; animation: craft 3.2s steps(1) infinite; }
+.places__pin.is-off::after { inset: -8px -6px -52px; }
+.places__pin.is-off:hover .places__craft, .places__pin.is-off.is-on .places__craft { filter: drop-shadow(0 0 6px var(--acc)); }
+@keyframes craft { 50% { transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { #places .places__craft { animation: none; } }
+.places .is-back { opacity: 0; visibility: hidden; pointer-events: none; }
+.places__hint { margin-top: 26px; text-align: center; color: var(--fg-dim); }
+.places__hint span + span { display: none; }
+.places__list { list-style: none; align-self: end; margin-top: 40px; border-top: 1px solid var(--line); }
+.places__row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: baseline; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.places__row b { font-weight: 400; color: var(--acc); }
+.places__name { font-family: var(--f-mono); font-size: 14px; }
+.places__place { color: var(--fg-dim); }
+@media (hover: none), (pointer: coarse) {
+  .places__hint span { display: none; }
+  .places__hint span + span { display: inline; }
+}
+/* on a smaller globe the numbers stand alone; the names are in the list */
+@container places (max-width: 659px) { .places__pin span { display: none; } }
+@media (max-width: 820px) {
+  .places__grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .places__view { grid-column: 1; grid-row: auto; margin-top: 34px; }
+  .places__stage { --d: min(100%, 72svh); width: var(--d); height: auto; aspect-ratio: 1; margin-inline: auto; }
+  .places__pin.is-off { left: 0; top: -6px; }
+  #places .places__craft { width: 27px; height: 27px; left: 2px; top: calc(100% + 7px); }
+  .places__pin.is-off::after { inset: -8px -2px -38px; }
+  .places__hint { margin-top: 18px; line-height: 1.6; }
+  .places__list { margin-top: 30px; }
+  .places__row { padding: 13px 0; }
+}
+
+/* The Hungarian and Spanish words are longer: on the narrowest phones they may break */
+@media (max-width: 359px) {
+  html:not([lang="en"]) main * { overflow-wrap: anywhere; hyphens: auto; }
+}
+@media (max-width: 359px) { html:not([lang="en"]) .xp__title { font-size: 45px; } }
+/* "Kertépítés" stands on one line, so it has to clear the details beside it */
+@media (min-width: 821px) { html[lang="hu"] #garden .p-title { font-size: clamp(50px, 9.2vw, 196px); } }

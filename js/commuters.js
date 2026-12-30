@@ -3,6 +3,7 @@
 // assets/commuters.json and this file replays it over the 3D city of js/commuter-scene.js, whose ground
 // (assets/commuters-ground.json) comes from tools/commuter_ground.py. Units are metres from Building O and seconds after midnight.
 import { light } from './device.js';
+import { t as tr } from './i18n.js';   // t is the time of day here
 import { createScene } from './commuter-scene.js';
 
 const DAY = 86400, STEP = 300;
@@ -46,7 +47,7 @@ function trace(path, d, close) {
 function unpack(D) {
   const lines = D.lines.map(polyline);
   const vehicles = D.vehicles.map((v) => ({
-    group: GROUP[v.m], label: v.m === 2 ? v.n : v.m === 3 ? 'COACH' : 'TRAIN', line: polyline(v.p), stops: v.s, tm: v.tm,
+    group: GROUP[v.m], label: v.m === 2 ? v.n : v.m === 3 ? tr('COACH') : tr('TRAIN'), line: polyline(v.p), stops: v.s, tm: v.tm,
     // each run: arrival and departure at every stop
     runs: v.r.map((r) => { let t = 0; return Int32Array.from(r, (d) => (t += d)); }),
   }));
@@ -202,19 +203,19 @@ export function createCommuters(view, { onFrame, still }) {
     };
     if (city.place(o.x, city.tops[D.o], o.y, q)) {
       c.font = `700 11px ${mono}`;
-      const wide = eye.k > 0.05 ? c.measureText(`${coming} ARRIVING · ${inside[D.o]} INSIDE`).width : 0;
+      const wide = eye.k > 0.05 ? c.measureText(`${coming} ${tr('ARRIVING')} · ${inside[D.o]} ${tr('INSIDE')}`).width : 0;
       const x = Math.min(q.x + 12 * eye.k * q.s + 10, Math.max(q.x - wide / 2, W - 6 - wide)), low = x < q.x + 10 ? 26 : 0, y = q.y + low;
-      put('BUILDING O', x, y - 8, `700 12px ${mono}`, ORANGE);
-      if (eye.k > 0.05) put(`${coming} ARRIVING · ${inside[D.o]} INSIDE`, x, y + 7, `700 11px ${mono}`, `rgb(${FG})`);
+      put(tr('BUILDING O'), x, y - 8, `700 12px ${mono}`, ORANGE);
+      if (eye.k > 0.05) put(`${coming} ${tr('ARRIVING')} · ${inside[D.o]} ${tr('INSIDE')}`, x, y + 7, `700 11px ${mono}`, `rgb(${FG})`);
     }
-    if (eye.k > 0.4) D.faculty.forEach((f, i) => { if (i !== D.o && city.place(f.x, city.tops[i], f.y, q)) put(`${{ AUD: 'AUDITORIUM', LIB: 'LIBRARY' }[f.key] || f.key} ${inside[i] || ''}`, q.x + 8 * eye.k * q.s + 6, q.y, `700 11px ${mono}`, `rgb(${FG})`); });
+    if (eye.k > 0.4) D.faculty.forEach((f, i) => { if (i !== D.o && city.place(f.x, city.tops[i], f.y, q)) put(`${{ AUD: tr('AUDITORIUM'), LIB: tr('LIBRARY') }[f.key] || f.key} ${inside[i] || ''}`, q.x + 8 * eye.k * q.s + 6, q.y, `700 11px ${mono}`, `rgb(${FG})`); });
     if (eye.k > 0.05 && at(D.quarter[0], D.quarter[1] - D.quarter[2] * 0.62, 0)) put('EGYETEMVÁROS', q.x - 40, q.y, `10px ${px}`, `rgb(${QUARTER})`);
     D.places.forEach(([name, x, y, n, kind]) => {
       if (name === 'Egyetemváros') return;
       const far = kind === 'town' || kind === 'village';
       if ((far ? eye.k > 0.06 : eye.k < 0.05) || !at(x, y, 0)) return;
       if (far) { c.fillStyle = `rgba(${FG},.6)`; c.fillRect(q.x - 1.5, q.y - 1.5, 3, 3); }
-      put(name.replace(/ \(.*\)$/, '').toUpperCase() + (far ? ' ' + n : ''), q.x + 6, q.y, `10px ${px}`, `rgba(${FG},${kind === 'hub' ? .95 : .7})`);
+      put((kind === 'hub' ? tr(name) : name).replace(/ \(.*\)$/, '').toUpperCase() + (far ? ' ' + n : ''), q.x + 6, q.y, `10px ${px}`, `rgba(${FG},${kind === 'hub' ? .95 : .7})`);
     });
     if (eye.k > 0.9) D.stops.forEach(([name, x, y]) => { if (at(x, y, 2) && q.s > 0.55) put(name.toUpperCase(), q.x + 9, q.y, `9px ${px}`, `rgba(${FG},.7)`); });
   }

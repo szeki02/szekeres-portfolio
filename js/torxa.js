@@ -12,6 +12,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createSimulation } from './torxa-sim.js';
 import { createMaker } from './torxa-maker.js';
 import { light } from './device.js';
+import { t as tr, translate } from './i18n.js';
 
 const MODELS = 'assets/torxa/';
 const FULL_H = 990, MID_Y = 425; // common framing for every sleeve, in mm
@@ -19,10 +20,12 @@ const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const pad = (n, l = 2) => String(n).padStart(l, '0');
 
+// the names in the lists below, in the language of the page
+function named(list) { return list.map((l) => ({ ...l, logic: tr(l.logic), fams: l.fams.map((f) => ({ ...f, name: tr(f.name) })) })); }
 // The family tree. `logic` is the kind of change, `old` the first sleeve of a family (its other members come from it;
 // without one they come straight from the original), `kids` its variations in the order they stand, `cols` side by side.
 const ROOT = 'e1';
-const TREE = [
+const TREE = named([
   { logic: 'Size', fams: [{ id: '0', name: 'Original + size', cols: 1, kids: ['0a', '0b'] }] },
   { logic: 'Skeletal', fams: [
     { id: '5', name: 'Lattice cage', cols: 1, kids: ['5a', '5b'] },
@@ -34,10 +37,10 @@ const TREE = [
     { id: '6', name: 'Swirls + gaps', cols: 3, old: 'e4', twin: '6a', kids: ['6g', '6b', '6d', '6f', '6e', '6c', '6h', '6i'] },
   ] },
   { logic: 'Torsion', fams: [{ id: '1', name: 'Helix twist', cols: 2, old: 'e2', kids: ['1a', '1b', '1c'] }] },
-];
+]);
 const FAMS = TREE.flatMap((l) => l.fams);
 // sleeves that also take a move from another family: [sleeve, taken from, what]
-const CROSS = [['6d', '1a', 'helix twist'], ['6g', '3b', 'perforation'], ['final', 'e2', 'helix twist']];
+const CROSS = [['6d', '1a', 'helix twist'], ['6g', '3b', 'perforation'], ['final', 'e2', 'helix twist']].map(([to, from, what]) => [to, from, tr(what)]);
 const familyOf = (code) => FAMS.find((f) => f.old === code || f.twin === code || f.kids.includes(code));
 const parentOf = (code) => {
   if (code === ROOT) return null;
@@ -58,9 +61,9 @@ const SLEEVES = [
   ['6e', 'Turbulent flow', 177, 173, 756], ['6f', 'Slotted', 178, 173, 757], ['6g', 'Perforated', 178, 173, 758], ['6h', 'Thin wall', 177, 166, 751], ['6i', 'Combined', 185, 179, 757],
   ['e1', 'Original', 182, 175, 754], ['e2', 'Helix twist', 198, 185, 754], ['e3', 'Molten drip', 180, 173, 757], ['e4', 'Edited original', 177, 170, 756],
   ['final', 'The final sleeve', 185, 171, 649],
-];
+].map(([code, name, ...size]) => [code, tr(name), ...size]);
 const sleeveAt = (code) => SLEEVES.findIndex((s) => s[0] === code);
-const label = (code) => (code === 'final' ? 'Final' : code.toUpperCase());
+const label = (code) => (code === 'final' ? tr('Final') : code.toUpperCase());
 // the final sleeve exists in one detail only, and the sections below use the same model
 const modelName = (code, detail) => (code === 'final' ? 'hi/final' : `${detail}/${code}`);
 
@@ -319,7 +322,7 @@ function initFreeze(sec, stage, reduced) {
     canvas,
     near: () => loadModel('hi/final')
       .then((g) => { mesh = new THREE.Mesh(g, mat); scene.add(mesh); sec.classList.add('is-ready'); })
-      .catch((err) => { console.warn(err); sec.querySelector('.tx-load').textContent = 'The model could not be loaded'; }),
+      .catch((err) => { console.warn(err); sec.querySelector('.tx-load').textContent = tr('The model could not be loaded'); }),
     ready: () => !!mesh,
     draw(renderer, w, h, now, dt) {
       const r = sec.getBoundingClientRect(), run = r.height - window.innerHeight;
@@ -350,13 +353,13 @@ function initFreeze(sec, stage, reduced) {
 // the relatives of a sleeve, as [relation, codes]
 function kin(code) {
   const fam = familyOf(code), parent = parentOf(code), rows = [];
-  if (parent) rows.push(['comes from', [parent]]);
+  if (parent) rows.push([tr('comes from'), [parent]]);
   const taken = CROSS.filter((c) => c[0] === code).map((c) => c[1]);
-  if (taken.length) rows.push(['also takes from', taken]);
-  if (fam && fam.twin && (code === fam.old || code === fam.twin)) rows.push(['same form as', [code === fam.old ? fam.twin : fam.old]]);
-  if (fam && fam.kids.includes(code)) rows.push(['siblings', fam.kids.filter((c) => c !== code)]);
+  if (taken.length) rows.push([tr('also takes from'), taken]);
+  if (fam && fam.twin && (code === fam.old || code === fam.twin)) rows.push([tr('same form as'), [code === fam.old ? fam.twin : fam.old]]);
+  if (fam && fam.kids.includes(code)) rows.push([tr('siblings'), fam.kids.filter((c) => c !== code)]);
   const led = code === ROOT ? FAMS.map((f) => f.old || f.kids[0]) : [...childrenOf(code), ...CROSS.filter((c) => c[1] === code).map((c) => c[0])];
-  if (led.length) rows.push([code === ROOT ? 'first of each family' : 'leads to', led]);
+  if (led.length) rows.push([tr(code === ROOT ? 'first of each family' : 'leads to'), led]);
   return rows;
 }
 
@@ -380,6 +383,7 @@ function createInspector(stage, { reduced, lenis }) {
       <div class="tx-view__row"><button type="button" class="tx-btn" data-act="spin">auto-rotate</button><button type="button" class="tx-btn" data-act="reset">reset view</button></div>
       <p class="tx-view__hint">Drag to orbit, scroll or pinch to zoom, right-drag to pan. Arrow keys step through the sleeves, Esc closes.</p>
     </aside>`;
+  translate(root);
   document.body.append(root);
   const $ = (s) => root.querySelector(s);
   const canvas = $('canvas'), note = $('.tx-load'), closeBtn = $('[data-act="close"]'), spinBtn = $('[data-act="spin"]');
@@ -418,16 +422,16 @@ function createInspector(stage, { reduced, lenis }) {
     $('.tx-view__code').textContent = label(code);
     $('h3').textContent = name;
     const fam = familyOf(code);
-    $('.tx-view__family').textContent = fam ? fam.name : code === ROOT ? 'Where every branch starts' : 'Where two branches meet';
+    $('.tx-view__family').textContent = fam ? fam.name : tr(code === ROOT ? 'Where every branch starts' : 'Where two branches meet');
     $('.tx-view__kin').innerHTML = kin(code).map(([what, codes]) => `<p><span>${what}</span>${codes.map((c) => `<button type="button" class="tx-btn" data-go="${c}" aria-label="${label(c)}, ${SLEEVES[sleeveAt(c)][1]}">${label(c)}</button>`).join('')}</p>`).join('');
-    $('dl').innerHTML = `<dt>Width</dt><dd>${width} mm</dd><dt>Depth</dt><dd>${depth} mm</dd><dt>Height</dt><dd>${height} mm</dd>`;
+    $('dl').innerHTML = `<dt>${tr('Width')}</dt><dd>${width} mm</dd><dt>${tr('Depth')}</dt><dd>${depth} mm</dd><dt>${tr('Height')}</dt><dd>${height} mm</dd>`;
     setMesh(null);
-    note.textContent = 'Loading the model…';
+    note.textContent = tr('Loading the model…');
     const current = (g) => { if (index !== i) return false; setMesh(g); return true; };
     loadModel(modelName(code, 'lo'))
-      .then((g) => { if (current(g)) note.textContent = 'Loading full detail…'; return loadModel(modelName(code, 'hi')); })
+      .then((g) => { if (current(g)) note.textContent = tr('Loading full detail…'); return loadModel(modelName(code, 'hi')); })
       .then((g) => { if (current(g)) note.textContent = ''; })
-      .catch(() => { if (index === i) note.textContent = mesh ? 'Showing the preview model' : 'The model could not be loaded'; });
+      .catch(() => { if (index === i) note.textContent = mesh ? tr('Showing the preview model') : tr('The model could not be loaded'); });
   };
   const open = (i) => {
     lastFocus = document.activeElement;
@@ -486,7 +490,7 @@ function initCatalogue(box, stage, { reduced, lenis }) {
     const [, name] = SLEEVES[sleeveAt(code)], taken = CROSS.find((c) => c[0] === code), from = parentOf(code);
     return `<article class="tx-card" data-code="${code}">
       <div class="tx-card__stage"><canvas data-cursor="drag"></canvas></div>
-      <button type="button" aria-label="Inspect ${label(code)}, ${name}, in 3D${from ? `. Comes from ${label(from)}` : ''}${taken ? `, with ${taken[2]} from ${label(taken[1])}` : ''}"><span class="px">${label(code)}</span><b>${name}</b>${taken ? `<small>+ ${taken[2]}</small>` : ''}</button>
+      <button type="button" aria-label="${tr('Inspect in 3D:')} ${label(code)}, ${name}${from ? ` (${tr('comes from')} ${label(from)})` : ''}${taken ? ` + ${taken[2]}, ${label(taken[1])}` : ''}"><span class="px">${label(code)}</span><b>${name}</b>${taken ? `<small>+ ${taken[2]}</small>` : ''}</button>
     </article>`;
   };
   const family = (f) => `<section class="tx-fam" data-fam="${f.id}" style="--cols: ${f.cols}">
@@ -650,7 +654,7 @@ function initTurntable(box, ticker, reduced) {
   const g = canvas.getContext('2d'), decoded = new Map();
   let frames = null, pos = 0, playing = !reduced, seen = false, d = null, drawn = -1, prev = 0;
   const wrap = (k) => ((k % frames.length) + frames.length) % frames.length;
-  const setPlaying = (on) => { playing = on; play.textContent = on ? 'pause' : 'play'; };
+  const setPlaying = (on) => { playing = on; play.textContent = tr(on ? 'pause' : 'play'); };
   setPlaying(playing);
 
   // only the frames around the current one are kept decoded

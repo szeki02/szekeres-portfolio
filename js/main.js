@@ -1,3 +1,4 @@
+import { t as tr, locale, translate, initLang, placeBefore } from './i18n.js';   // first: the page is translated before anything reads it
 import { createHero } from './hero.js';
 import { createLifecycle } from './lifecycle.js';
 import { createDevCycle } from './devcycle.js';
@@ -7,6 +8,8 @@ import { createTorxa } from './torxa.js';
 import { createSound } from './sound.js';
 import { SONGS, sectionsOf } from './songs.js';
 import { createRoutes } from './routes.js';
+import { initGlobes } from './globes.js';
+import { initPlaces } from './places.js';
 import { light, small, thumb, lightenImages } from './device.js';
 
 const { gsap, ScrollTrigger, Lenis } = window;
@@ -53,9 +56,9 @@ document.addEventListener('click', (e) => {
     : $(id);
   if (target === null) return;
   e.preventDefault();
-  // a project picked from the menu or from a skill lands on its opening screen already unfolded: the end of its pin,
+  // a project picked from the menu, a quick jump, a skill or the globe lands on its opening screen already unfolded: the end of its pin,
   // read again on every use because the page above it can still grow
-  const opener = a.matches('.cm-item, .meter__links a') && openers.get(target);
+  const opener = a.matches('.cm-item, .jump a, .menu-overlay__jump a, .meter__links a, .places a') && openers.get(target);
   const spot = () => (opener ? opener.start + (opener.end - opener.start) * OPENER_FULL : target);
   const off = () => (opener ? window.scrollY - spot() : target.getBoundingClientRect().top);
   document.body.classList.remove('menu-open');
@@ -225,7 +228,7 @@ function runLoader() {
   const prog = { v: 0 };
   let loaded = 0;
   const total = preload.length + 1;
-  const statuses = ['LOADING MODULES', 'CARVING VOIDS', 'POURING CONCRETE', 'RIGGING GANTRIES', 'READY'];
+  const statuses = ['LOADING MODULES', 'CARVING VOIDS', 'POURING CONCRETE', 'RIGGING GANTRIES', 'READY'].map(tr);
   const target = { v: 0 };
   const bump = () => { loaded++; target.v = loaded / total; };
   preload.forEach((src) => { const i = new Image(); i.onload = i.onerror = bump; i.src = src; });
@@ -257,6 +260,8 @@ function runLoader() {
   });
 }
 
+let ready = false;   // the page is up
+const before = placeBefore();
 function intro() {
   const heroChars = $$('[data-hero-split]').map(splitChars).flat();
   const tl = gsap.timeline({ defaults: { ease: 'expo.out' } });
@@ -269,6 +274,9 @@ function intro() {
       lenis.scrollTo(0, { immediate: true, force: true });
       lenis.start();
       ScrollTrigger.refresh();
+      ready = true;
+      // back to where the language was changed
+      if (before) { landed = before; stay(); }
       sound.start();
     }, '-=0.6');
   if (hero) tl.to(hero.intro, { v: 1, duration: 2.6, ease: 'expo.out' }, '-=1.0');
@@ -291,7 +299,7 @@ function initCursor() {
   const dotY = gsap.quickSetter('.cursor__dot', 'y', 'px');
   const ringX = gsap.quickTo('.cursor__ring', 'x', { duration: 0.45, ease: 'power3' });
   const ringY = gsap.quickTo('.cursor__ring', 'y', { duration: 0.45, ease: 'power3' });
-  const labels = { view: 'VIEW', drag: 'DRAG', zoom: 'ZOOM', scrub: 'MOVE', top: 'UP ↑' };
+  const labels = { view: tr('VIEW'), drag: tr('DRAG'), zoom: tr('ZOOM'), scrub: tr('MOVE'), top: tr('UP ↑') };
   let px = -100, py = -100;
   const evaluate = (t) => {
     // controls and the cube's pieces turn red under the mouse, and the filled disc with a word in it would turn that
@@ -303,8 +311,8 @@ function initCursor() {
     let txt = '';
     if (lensEl) txt = '';
     else if (c) txt = labels[c.dataset.cursor] || '';
-    else if (document.body.classList.contains('cube-hover')) txt = 'CLICK';
-    else if (document.body.classList.contains('cube-menu-hover')) txt = 'OPEN';
+    else if (document.body.classList.contains('cube-hover')) txt = tr('CLICK');
+    else if (document.body.classList.contains('cube-menu-hover')) txt = tr('OPEN');
     if (txt) { label.textContent = txt; cur.classList.add('has-label'); } else cur.classList.remove('has-label');
     cur.classList.toggle('is-hover', !txt && !!(t && t.closest('a, button, summary')));
     cur.classList.toggle('is-hidden', !!lensEl && lensEl.classList.contains('is-on'));
@@ -444,19 +452,48 @@ function initNavFold() {
     clearTimeout(timer);
     timer = setTimeout(() => open(false), 350);
   });
+  links.addEventListener('click', (e) => { if (e.target.closest('a')) open(false); });
+  links.addEventListener('focusout', (e) => { if (e.relatedTarget && !links.contains(e.relatedTarget)) open(false); });
   cross.addEventListener('click', () => {
     // pointing at it has just opened it, so the click that follows must not shut it again
     if (isOpen() && performance.now() - openedAt < 500) return;
     open(!isOpen());
   });
-  links.addEventListener('click', (e) => { if (e.target.closest('a')) open(false); });
-  links.addEventListener('focusout', (e) => { if (e.relatedTarget && !links.contains(e.relatedTarget)) open(false); });
   document.addEventListener('pointerdown', (e) => { if (!links.contains(e.target)) open(false); });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !isOpen()) return;
     if (links.contains(document.activeElement)) cross.focus();
     open(false);
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* the mini progress bar of the projects, and their list in the phone menu */
+/* ------------------------------------------------------------------ */
+function initJump() {
+  // the cube menu's own list, so the numbers, names and order always match it
+  const items = $$('.cm-item').filter((el) => $(el.hash).matches('.project'));
+  const link = (el) => {
+    const a = document.createElement('a'), num = document.createElement('span'), name = document.createElement('span');
+    a.href = el.hash;
+    num.className = 'px'; num.textContent = $('.cm-num', el).textContent;
+    name.textContent = $('.cm-name', el).textContent;
+    a.append(num, name);
+    return a;
+  };
+  $('.menu-overlay__jump').append(...items.map(link));
+  $('.jump').append(...items.map((el, i) => {
+    const a = link(el);
+    a.lastChild.className = 'jump__name';
+    a.style.setProperty('--i', i);
+    // marked at the same moment as the chapter name in the HUD; its line fills until the next project takes over
+    const show = (self) => {
+      a.style.setProperty('--p', self.progress.toFixed(3));
+      if (self.isActive) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+    };
+    ScrollTrigger.create({ trigger: el.hash, start: 'top 50%', end: 'bottom 50%', onUpdate: show, onToggle: show, onRefresh: show });
+    return a;
+  }));
 }
 
 /* ------------------------------------------------------------------ */
@@ -589,7 +626,7 @@ function initOpeners() {
       .to(img, { scale: 1, ease: 'power2.out', duration: 1.2 }, 0)
       .to($('.p-open__shade', open), { opacity: 1, duration: 0.6 }, 0.45)
       .from(chars, { yPercent: 115, stagger: 0.02, duration: 0.5, ease: 'power3.out' }, 0.5)
-      .from($('.p-num', open), { opacity: 0, x: -20, duration: 0.3 }, 0.6)
+      .from($('.p-where', open), { opacity: 0, x: -20, duration: 0.3 }, 0.6)
       .from($('.p-kicker', open), { opacity: 0, y: 20, duration: 0.3 }, 0.75)
       .from($$('.p-meta > div', open), { opacity: 0, y: 24, stagger: 0.05, duration: 0.3 }, 0.8)
       .to({}, { duration: 0.2 });
@@ -1032,7 +1069,7 @@ function initCycle() {
   const read = $('.lc-bar__read', sec);
   const stops = $$('.lc-bar__stops button', sec);
   const labelsEl = $('.lc-labels', sec);
-  const NAMES = ['Preexistence', 'Demolition', 'Rehabilitation', 'New structure', 'Decay'];
+  const NAMES = ['Preexistence', 'Demolition', 'Rehabilitation', 'New structure', 'Decay'].map(tr);
 
   let lc = null, u = 0, stage = -1, labelEls = [], touch = null;
   const setU = (v) => {
@@ -1046,9 +1083,9 @@ function initCycle() {
     const s = Math.min(4, Math.round(u));
     // the decay opens with an ordinary flood, which the building stands through; then comes the once-in-100-years one, and only
     // at its crest does the structure give way (flood.js FLOOD)
-    if (u > 3.02 && u < 3.2) read.textContent = 'FLOODING';
-    else if (u >= 3.2 && u < 3.56) read.textContent = 'ONCE-IN-100-YEARS FLOOD';
-    else if (u >= 3.56 && u < 3.98) read.textContent = `DILAPIDATION ${Math.round(Math.min(1, (u - 3.56) / 0.42) * 100)}%`;
+    if (u > 3.02 && u < 3.2) read.textContent = tr('FLOODING');
+    else if (u >= 3.2 && u < 3.56) read.textContent = tr('ONCE-IN-100-YEARS FLOOD');
+    else if (u >= 3.56 && u < 3.98) read.textContent = `${tr('DILAPIDATION')} ${Math.round(Math.min(1, (u - 3.56) / 0.42) * 100)}%`;
     else read.textContent = NAMES[s].toUpperCase();
     // the readout shows beside the handle during the flood and the dilapidation, clear of the names above and below
     const event = u > 3.02 && u < 3.98;
@@ -1117,7 +1154,7 @@ function initCycle() {
         labelEls = anchors.map((a) => {
           const el = document.createElement('div');
           el.className = 'lc-label';
-          el.innerHTML = `<span>${a.text}</span>`;
+          el.innerHTML = `<span>${tr(a.text)}</span>`;
           labelsEl.appendChild(el);
           return el;
         });
@@ -1215,7 +1252,7 @@ function initDevCycle() {
     [7, '04', 'New pedestrian paths', 'A larger pedestrian system guides users from every direction to the entrances.', 4],
     [8, '05', 'Parasite logic', 'Scaffolding and ETFE panels form a tumour-like structure that intersects the original volume.', 5],
     [9, '06', 'Sports field grid', 'A court for basketball, football and volleyball, shaped by the vectors of the new entrances.', 6],
-  ];
+  ].map(([model, no, name, about, img]) => [model, no, tr(name), about && tr(about), img]);
   // share of the scroll each transition gets; the parasite takes its time
   const LEG = [1.4, 0.55, 1.3, 0.9, 1.4, 0.95, 1.1, 1, 1.9, 1.1];
   const PHOTO = STEPS.findIndex(([, num]) => !num), photo = $('.dc-photo', sec);
@@ -1325,7 +1362,7 @@ function initCommuters() {
   const box = $('.commute__box', sec), view = $('.commute__view', sec), track = $('.commute__track', sec), hand = $('.commute__hand', sec), tip = $('.commute__tip', sec);
   const playBtn = $('.commute__play', sec), speedBtn = $('.commute__speed', sec), fullBtn = $('.commute__full', sec), time = $('.commute__clock', sec);
   const out = Object.fromEntries($$('[data-n]', sec).map((el) => [el.dataset.n, el]));
-  const num = (n) => n.toLocaleString('en-US');
+  const num = (n) => n.toLocaleString(locale);
   const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
   let sim = null, full = false, near = false, series = null;
 
@@ -1333,13 +1370,13 @@ function initCommuters() {
     const b = document.createElement('button');
     b.type = 'button';
     b.setAttribute('aria-pressed', 'true');
-    b.innerHTML = `<i style="background:${colour}"></i>${name} <em>0</em>`;
+    b.innerHTML = `<i style="background:${colour}"></i>${tr(name)} <em>0</em>`;
     b.addEventListener('click', () => { if (sim) b.setAttribute('aria-pressed', sim.toggle(g)); });
     $('.commute__modes', sec).append(b);
     return $('em', b);
   });
 
-  $('.commute__modes', sec).insertAdjacentHTML('beforeend', '<span class="commute__key"><i class="is-stop"></i>Bus stop</span><span class="commute__key"><i class="is-quarter"></i>Egyetemváros</span><span class="commute__key"><i class="is-campus"></i>Campus</span>');
+  $('.commute__modes', sec).insertAdjacentHTML('beforeend', '<span class="commute__key"><i class="is-stop"></i>' + tr('Bus stop') + '</span><span class="commute__key"><i class="is-quarter"></i>Egyetemváros</span><span class="commute__key"><i class="is-campus"></i>' + tr('Campus') + '</span>');
 
   const onFrame = ({ t, count, home, uni, o, coming, came }) => {
     const c = clock(t);
@@ -1365,7 +1402,7 @@ function initCommuters() {
   const play = (v) => {
     sim.play(v);
     playBtn.classList.toggle('is-paused', !v);
-    playBtn.setAttribute('aria-label', v ? 'Pause' : 'Play');
+    playBtn.setAttribute('aria-label', tr(v ? 'Pause' : 'Play'));
   };
   const active = () => { if (sim) sim.setActive(near || full); };
 
@@ -1375,9 +1412,9 @@ function initCommuters() {
     onEnter: () => {
       sim = createCommuters(view, { onFrame, still: reduced });
       playBtn.classList.toggle('is-paused', reduced);
-      if (reduced) playBtn.setAttribute('aria-label', 'Play');
+      if (reduced) playBtn.setAttribute('aria-label', tr('Play'));
       sim.ready.then((s) => { graph(s); view.classList.add('is-ready'); active(); })
-        .catch((err) => { console.warn('commuter simulation', err); sim = null; $('.lc-loading', view).textContent = 'THE SIMULATION COULD NOT BE LOADED'; });
+        .catch((err) => { console.warn('commuter simulation', err); sim = null; $('.lc-loading', view).textContent = tr('THE SIMULATION COULD NOT BE LOADED'); });
     },
   });
 
@@ -1389,7 +1426,7 @@ function initCommuters() {
     speed = (speed + 1) % SPEEDS.length;
     sim.setSpeed(SPEEDS[speed][1]);
     speedBtn.textContent = SPEEDS[speed][0] + '×';
-    speedBtn.setAttribute('aria-label', `Speed: ${speedBtn.textContent}`);
+    speedBtn.setAttribute('aria-label', `${tr('Speed:')} ${speedBtn.textContent}`);
   });
   const views = $$('[data-view]', sec);
   const mark = (name) => views.forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === name));
@@ -1406,7 +1443,7 @@ function initCommuters() {
     if (e.pointerType !== 'mouse' || !series) return;
     const t = timeAt(e), k = Math.round(t / 300);
     tip.hidden = false;
-    tip.textContent = `${clock(k * 300)} · ${num(series.reduce((a, m) => a + m[k], 0))} on the way`;
+    tip.textContent = `${clock(k * 300)} · ${num(series.reduce((a, m) => a + m[k], 0))} ${tr('on the way')}`;
     tip.style.left = Math.max(12, Math.min(88, t / 864)) + '%';
   });
   ['pointerup', 'pointercancel'].forEach((n) => track.addEventListener(n, () => { scrub = false; }));
@@ -1461,8 +1498,8 @@ function initCommuters() {
     fingers.clear();
     if (v) { hole.style.height = box.offsetHeight + 'px'; box.replaceWith(hole); document.body.append(box); lenis.stop(); } else { hole.replaceWith(box); lenis.start(); }
     box.classList.toggle('is-full', v);
-    if (v) { box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Commuter simulation'); } else ['role', 'aria-modal', 'aria-label'].forEach((a) => box.removeAttribute(a));
-    fullBtn.textContent = v ? 'CLOSE' : 'FULL SCREEN';
+    if (v) { box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', tr('Commuter simulation')); } else ['role', 'aria-modal', 'aria-label'].forEach((a) => box.removeAttribute(a));
+    fullBtn.textContent = tr(v ? 'CLOSE' : 'FULL SCREEN');
     fullBtn.focus({ preventScroll: true });
     active();
   };
@@ -1780,7 +1817,7 @@ function initMeters() {
     const i = $('i', m);
     const lvl = +m.dataset.level;
     i.innerHTML = '<b></b>'.repeat(5);
-    i.setAttribute('aria-label', `${lvl} of 5`);
+    i.setAttribute('aria-label', tr('# of 5').replace('#', lvl));
     const bs = $$('b', i);
     ScrollTrigger.create({
       trigger: m, start: 'top 90%', once: true,
@@ -1894,6 +1931,7 @@ function initLightbox() {
     </div>
     <p class="lb__cap"></p>
     <p class="lb__hint px"></p>`;
+  translate(lb);
   document.body.appendChild(lb);
   const stage = $('.lb__stage', lb);
   const img = $('.lb__img', lb);
@@ -2006,7 +2044,7 @@ function initLightbox() {
     lb.classList.toggle('has-nav', group.length > 1);
     $('.lb__hint', lb).textContent = [touchLike.matches ? 'PINCH TO ZOOM' : 'SCROLL TO ZOOM',
       group.length > 1 && (touchLike.matches ? 'SWIPE FOR NEXT' : '← → FOR NEXT'),
-      touchLike.matches ? group.length < 2 && 'SWIPE DOWN TO CLOSE' : 'ESC TO CLOSE'].filter(Boolean).join(' · ');
+      touchLike.matches ? group.length < 2 && 'SWIPE DOWN TO CLOSE' : 'ESC TO CLOSE'].filter(Boolean).map(tr).join(' · ');
     reset();
   };
   const open = (el) => {
@@ -2219,6 +2257,7 @@ function initLazyRefresh() {
 window.scrollTo(0, 0);
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 
+initLang(() => ready);
 document.fonts.ready.then(() => {
   initCursor();
   initMagnetic();
@@ -2226,9 +2265,11 @@ document.fonts.ready.then(() => {
   initHud();
   initHeroScroll();
   initNavFold();
+  initJump();
   initSound();
   initTorxa(); // first of the sections: it changes the height of the page
   initOpeners();
+  initGlobes(reduced);
   initReveals();
   initCubeMenu();
   initLens();
@@ -2246,6 +2287,7 @@ document.fonts.ready.then(() => {
   initMarquees();
   initPano();
   initMeters();
+  initPlaces($('.places'), { reduced, finePointer });
   initRights();
   initDetails();
   initContact();

@@ -6,6 +6,8 @@
 //   by       artist or source, shown after the title (may stay empty)
 //   rights   optional: who holds the rights, for the list at the end of the page, if that is not `by`
 //   file     file name inside assets/audio/songs/
+//   again    optional: another recording in assets/audio/songs/ to go on with once the first has ended, over and over;
+//            without it the song repeats
 //   level    optional: evens out loud and quiet recordings, 1 = as recorded
 //   under    optional, for a song with a hushed opening: how long the song before it lingers beneath, in seconds
 //            (about a third of its volume is left after this long)
@@ -21,7 +23,7 @@ export const SONGS = [
   { section: 'studio4',  title: 'Camp Approach', by: 'Chris Remo', file: 'camp-approach.mp3', level: 1.3, under: 2.4 },
   { section: 'cameroon', title: 'Potential', by: 'Alfa Mist', file: 'potential.mp3', level: 0.46 },
   { section: 'garden',   title: 'Dead Metal', by: 'Rhys Lindsay', file: 'dead-metal.mp3', level: 0.64, under: 2.2 },
-  { section: 'helsinki', title: 'Rosco', by: 'Mabanua', file: 'rosco.mp3', level: 0.44 },   // cut to start at 0:46
+  { section: 'helsinki', title: 'Rosco', by: 'Mabanua', file: 'rosco.mp3', again: 'rosco-full.mp3', level: 0.44 },   // from 0:46 the first time, then from its beginning
   { section: 'grid',     title: 'Isentropic Flow', by: 'FromSoftware', file: 'isentropic-flow.mp3', level: 0.56 },
   { section: 'torxa',    title: 'Departure Lounge 2', by: 'Ridge Racer', rights: 'Ridge Racer series', file: 'departure-lounge-2.mp3', level: 0.47 },
 ];

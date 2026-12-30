@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { light } from './device.js';
+import { t as tr, locale } from './i18n.js';
 
 /* The controls people play with: the three moves that made the final sleeve, and the lattice
    of its skeletal relatives. The mesh they work on is the final sleeve
@@ -329,8 +330,8 @@ export function createMaker(root, stage, { reduced, finePointer, loadModel, floo
   panel.innerHTML =
     KNOBS.map(
       (k) =>
-        `<label class="tx-sl" data-knob="${k.id}" style="--mine:${at(k, k.mine)}"><span>${k.t}<small>${k.d}</small></span><output class="px"></output><input type="range" min="${k.min}" max="${k.max}" step="${k.step}"></label>`,
-    ).join('') + '<button type="button" class="tx-btn tx-dice">roll the dice</button>';
+        `<label class="tx-sl" data-knob="${k.id}" style="--mine:${at(k, k.mine)}"><span>${tr(k.t)}<small>${tr(k.d)}</small></span><output class="px"></output><input type="range" min="${k.min}" max="${k.max}" step="${k.step}"></label>`,
+    ).join('') + '<button type="button" class="tx-btn tx-dice">' + tr('roll the dice') + '</button>';
   for (const k of KNOBS) {
     const el = panel.querySelector(`[data-knob="${k.id}"]`);
     ui[k.id] = { el, input: el.querySelector('input'), out: el.querySelector('output') };
@@ -393,11 +394,11 @@ export function createMaker(root, stage, { reduced, finePointer, loadModel, floo
     const txt = `hou.node('/obj/lava_lamp/SLEEVE_CONTROLS').setParms(${JSON.stringify(o)})`;
     try {
       await navigator.clipboard.writeText(txt);
-      $('copy').textContent = 'copied ✓';
+      $('copy').textContent = tr('copied ✓');
     } catch (e) {
-      $('copy').textContent = 'copy blocked';
+      $('copy').textContent = tr('copy blocked');
     }
-    setTimeout(() => ($('copy').textContent = 'copy Houdini parms'), 1800);
+    setTimeout(() => ($('copy').textContent = tr('copy Houdini parms')), 1800);
   });
 
   /* ---- base mesh + topology ---- */
@@ -1330,7 +1331,7 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
     U.tilt.value = V.fin_tilt;
     U.cage.value = V.cage_cell;
     U.strutR.value = V.strut_r;
-    const now = `<b>${Math.round(b1 - b0)} mm</b>tall · Ø ${Math.round(w * 2)} mm`;
+    const now = `<b>${Math.round(b1 - b0)} mm</b>${tr('tall')} · Ø ${Math.round(w * 2)} mm`;
     if (now !== size) stat.innerHTML = size = now;
     const mid = (b1 + b0) / 2;
     if (!framed) {
@@ -1392,7 +1393,7 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
         view.classList.remove('is-busy');
       })
       .catch(() => {
-        view.querySelector('.tx-load').textContent = 'The base mesh could not be loaded';
+        view.querySelector('.tx-load').textContent = tr('The base mesh could not be loaded');
         view.classList.remove('is-busy');
       });
   }
@@ -1546,7 +1547,7 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
     if (!geo) return;
     const btn = $('stl'),
       label = btn.textContent;
-    btn.textContent = 'building…';
+    btn.textContent = tr('building…');
     await new Promise((r) => setTimeout(r, 30));
     const { buf, n } = buildSTL(),
       url = URL.createObjectURL(new Blob([buf], { type: 'model/stl' })),
@@ -1557,7 +1558,7 @@ vec4 mv=modelViewMatrix*p;vN=normalize(normalMatrix*n);vV=-mv.xyz;gl_Position=pr
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-    btn.textContent = `exported · ${n.toLocaleString('en-US')} triangles`;
+    btn.textContent = tr('exported · # triangles').replace('#', n.toLocaleString(locale));
     setTimeout(() => {
       btn.textContent = label;
     }, 2600);

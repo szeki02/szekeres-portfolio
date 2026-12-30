@@ -4,6 +4,7 @@
 // so everything waits for the first of those (scrolling does not count).
 import { SONGS, sectionsOf } from './songs.js';
 import { light } from './device.js';
+import { t as tr } from './i18n.js';
 
 const SONG_DIR = 'assets/audio/songs/';
 const MUSIC = 0.55, EFFECTS = 0.5;   // levels
@@ -68,14 +69,14 @@ export function createSound(root) {
   const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   function draw() {
     root.classList.toggle('is-muted', !on);
-    label.textContent = on ? 'Mute' : 'Unmute';
+    label.textContent = tr(on ? 'Mute' : 'Unmute');
     now.hidden = !song || failed.has(song);   // a song whose file is not on the server is left out
     if (now.hidden) return;
     const playing = on && awake() && deck && !deck.paused && deck.song === song && !failed.has(song);
     root.classList.toggle('is-playing', playing);
     title.textContent = song.title;
     by.textContent = song.by;
-    info.textContent = failed.has(song) ? 'File missing' : !on ? 'Muted' : !awake() ? 'Click for sound' : clock(deck && deck.song === song ? deck.time : 0);
+    info.textContent = failed.has(song) ? tr('File missing') : !on ? tr('Muted') : !awake() ? tr('Click for sound') : clock(deck && deck.song === song ? deck.time : 0);
   }
 
   // the song in front can't be had: the one before it still has to leave
@@ -96,14 +97,15 @@ export function createSound(root) {
     return Object.assign(d, { gain: gain.gain, tone: tone.frequency, song: null, leaving: false, rest: 0, heard: null });
   }
 
-  // tape: streams a song from start to end, over and over
+  // tape: streams a song from start to end, over and over, or goes on with its `again` recording
   function makeTape(out) {
     const audio = new Audio();
+    let then = null;
     ctx.createMediaElementSource(audio).connect(out);
     const d = {
       play() { audio.play().then(draw, (err) => { if (err.name !== 'AbortError') draw(); }); },
       pause() { audio.pause(); },
-      load(url) { audio.src = url; },
+      load(url, again) { audio.src = url; then = again; },
       // inside a click or tap: lets phones start this tape later, when a section calls for it
       prime() { if (!audio.src) audio.load(); },
     };
@@ -111,7 +113,7 @@ export function createSound(root) {
     audio.addEventListener('timeupdate', () => { if (d === deck) draw(); });
     audio.addEventListener('playing', () => arrived(d));
     // reloading, not seeking, so songs also repeat on servers without range requests (serve.ps1)
-    audio.addEventListener('ended', () => { if (d === deck) { audio.load(); sync(); } });
+    audio.addEventListener('ended', () => { if (d === deck) { if (then) { audio.src = then; then = null; } else audio.load(); sync(); } });
     audio.addEventListener('error', () => { if (audio.src) missing(d, audio.src); });
     return d;
   }
@@ -273,7 +275,7 @@ export function createSound(root) {
     if (!back) {
       const t = ctx.currentTime;
       [[next.gain, 0], [next.tone, OPEN]].forEach(([p, v]) => { p.cancelScheduledValues(t); p.setValueAtTime(v, t); });
-      next.load(SONG_DIR + encodeURIComponent(song.file));
+      next.load(SONG_DIR + encodeURIComponent(song.file), song.again && SONG_DIR + encodeURIComponent(song.again));
     }
     next.song = song;
     deck = next;

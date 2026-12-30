@@ -8,6 +8,23 @@
   <meta property="og:title" content="Dávid Szekeres · Designer // Architect">
   <meta property="og:image" content="assets/img/cover.jpg">
   <meta name="theme-color" content="#0e0e0e">
+  <!-- the language: ?lang= in the address, or the last choice, or English. The texts are in js/lang/, read by js/i18n.js -->
+  <script>
+    (function () {
+      var asked = /[?&]lang=(en|hu|es)\b/.exec(location.search), saved = null;
+      try { saved = localStorage.getItem('lang'); if (asked) localStorage.setItem('lang', asked[1]); } catch (e) { /* private window */ }
+      var lang = asked ? asked[1] : /^(hu|es)$/.test(saved) ? saved : 'en';
+      document.documentElement.lang = lang;
+      if (lang === 'en') return;
+      var early = document.createElement('link');
+      early.rel = 'modulepreload'; early.href = 'js/lang/' + lang + '.js';
+      document.head.appendChild(early);
+    })();
+  </script>
+  <link rel="alternate" hreflang="en" href="https://szeki02.github.io/szekeres-portfolio/?lang=en">
+  <link rel="alternate" hreflang="hu" href="https://szeki02.github.io/szekeres-portfolio/?lang=hu">
+  <link rel="alternate" hreflang="es" href="https://szeki02.github.io/szekeres-portfolio/?lang=es">
+  <link rel="alternate" hreflang="x-default" href="https://szeki02.github.io/szekeres-portfolio/">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Silkscreen&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
@@ -25,11 +42,14 @@
   <!-- the note about the theme songs, the first thing on the page: the loading screen waits for its answer (js/main.js).
        Its look and its script are kept here, so it is there at once and never waits for another file -->
   <style>
+    /* Silkscreen has no ő and ű: these four letters, drawn on its grid, stand in */
+    @font-face { font-family: 'Pixel HU'; src: url(data:font/woff2;base64,d09GMgABAAAAAAGIAAoAAAAAAzwAAAFAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAARAqBTIFDATYCJAMICwgABCAFYwcwG3sCII7DOBb8pggTawSPY6/3khRBt1/IsiKLNGCK0Jv2M2JTRMUU9N2evKV7cDTA3QBf0JSeDz/QbjQMNI0wkJcCi6IIE/zfJrpgHGIM9IjOjs4opy/xQZPCvAWcGyTW43FpPmkmDPsAbsDEMgaTUFqMwOa1kGIjHp+cEOvxCASEZq2/E5IEMmhGD6axCCiAVi2F6rMdqf2ms90O7U3wDNzLOii72ALb296U3Xc/68v64sXs/C/79h9L9e5tNfruf/XXDe8e1V/1xU/us79f91s+3u3aDQLB+9ujQxd7pn+35vwZPp3ptJX0uLSUJRDc74b0RVXTYwEAiACIyrOG1o5kHFVMCRBaESBp0SqL0ib06tnapNvwU2E+v/Oj1XVYd9sr193TMG/Hputueu6ey55IMM5Hnoic1249zzu3ngM=) format('woff2'); unicode-range: U+150-151, U+170-171; }
     .welcome { position: fixed; z-index: 210; left: 50%; top: 50%; transform: translate(-50%, -50%); box-sizing: border-box; width: min(400px, calc(100vw - 32px)); padding: 18px 20px 20px; background: #efede8; color: #121212; border-top: 4px solid #d3161c; outline: none; font-family: 'Poppins', system-ui, sans-serif; transition: opacity .35s, transform .35s; animation: welcome-in .5s cubic-bezier(0.16, 1, 0.3, 1); }
     .welcome[hidden] { display: none; }
     .welcome.is-off { opacity: 0; transform: translate(-50%, calc(-50% - 16px)); pointer-events: none; }
     .welcome__tag { display: block; margin-bottom: 8px; color: #d3161c; }
-    .welcome__tag, .welcome__btn { font-family: 'Silkscreen', 'Space Mono', monospace; font-size: 11px; line-height: 1.3; letter-spacing: .04em; text-transform: uppercase; }
+    .welcome__tag, .welcome__btn { font-family: 'Silkscreen', 'Pixel HU', 'Space Mono', monospace; font-size: 11px; line-height: 1.3; letter-spacing: .04em; text-transform: uppercase; }
+    .welcome .lang-pick { position: absolute; right: 14px; top: 10px; font-size: 11px; color: #121212; }
     .welcome__txt { margin: 0; font-size: 14px; line-height: 1.6; font-weight: 400; }
     .welcome__btns { display: flex; gap: 10px; margin-top: 16px; }
     .welcome__btn { flex: 1; min-height: 44px; padding: 0 12px; border: 1px solid #121212; background: none; color: #121212; }
@@ -42,6 +62,7 @@
     @media (prefers-reduced-motion: reduce) { .welcome { animation: none; transition: none; } }
   </style>
   <div class="welcome" role="dialog" aria-modal="true" aria-label="About the music" tabindex="-1" hidden>
+    <nav class="lang-pick" aria-label="Language / Nyelv / Idioma"><a href="?lang=en" data-lang="en" lang="en" hreflang="en" aria-label="English">EN</a><a href="?lang=hu" data-lang="hu" lang="hu" hreflang="hu" aria-label="Magyar">HU</a><a href="?lang=es" data-lang="es" lang="es" hreflang="es" aria-label="Español">ES</a></nav>
     <span class="welcome__tag">[ Theme songs ]</span>
     <p class="welcome__txt">Every project here has its own theme song, the one it had while I was developing it. Music is an important part of my design process.</p>
     <div class="welcome__btns">
@@ -53,6 +74,17 @@
     // resolves with 'on', 'off' or, for Escape, null: the sound stays as it was on the last visit
     window.noteAnswer = new Promise(function (resolve) {
       var note = document.querySelector('.welcome'), body = document.body;
+      // its own words in the other languages, kept here like the rest of it
+      var words = {
+        hu: ['A zenéről', '[ Főcímdalok ]', 'Itt minden projektnek megvan a maga főcímdala: az, amelyik a tervezése közben szólt. A zene fontos része a tervezési folyamatomnak.', 'Zenével nézem', 'Maradjon néma'],
+        es: ['Sobre la música', '[ Temas musicales ]', 'Cada proyecto tiene aquí su propio tema musical, el que sonaba mientras lo desarrollaba. La música es una parte importante de mi proceso de diseño.', 'Escuchar', 'Seguir en silencio']
+      }[document.documentElement.lang];
+      if (words) {
+        note.setAttribute('aria-label', words[0]);
+        note.querySelectorAll('.welcome__tag, .welcome__txt, .welcome__btn').forEach(function (el, i) { el.textContent = words[i + 1]; });
+      }
+      // after a change of language the visitor has answered already: straight back to the page
+      try { if (sessionStorage.getItem('lang-place')) { resolve(null); return; } } catch (e) { /* private window */ }
       function answer(v) {
         document.removeEventListener('keydown', esc);
         if (v) {
@@ -98,9 +130,12 @@
 
   <!-- ============ HUD ============ -->
   <header class="hud hud--top">
+    <div class="hud__start">
     <a href="#top" class="hud__logo" data-cursor="top" aria-label="Back to top">
       <span class="logo-block"></span><span class="logo-txt">D.L.S</span>
     </a>
+    <nav class="lang-pick" aria-label="Language / Nyelv / Idioma"><a href="?lang=en" data-lang="en" lang="en" hreflang="en" aria-label="English">EN</a><a href="?lang=hu" data-lang="hu" lang="hu" hreflang="hu" aria-label="Magyar">HU</a><a href="?lang=es" data-lang="es" lang="es" hreflang="es" aria-label="Español">ES</a></nav>
+    </div>
     <div class="hud__chapter" aria-live="polite">
       <span class="hud__chapter-num">00</span>
       <span class="hud__chapter-sep">//</span>
@@ -118,6 +153,8 @@
     </div>
     <button class="hud__menu" aria-label="Open menu"><span></span><span></span></button>
   </header>
+  <!-- the mini progress bar under the cross, which project is on screen; its numbers are quick jumps. Filled from the cube menu below (initJump in js/main.js) -->
+  <nav class="jump px" aria-label="Jump to a project"></nav>
 
   <div class="hud hud--bottom">
     <div class="hud__coords"><span class="hud__label">LOC</span> <span class="hud__coords-val">47.4979° N 19.0402° E</span></div>
@@ -138,7 +175,9 @@
   </div>
 
   <div class="menu-overlay">
-    <a href="#work">Work</a><a href="#about">About</a><a href="#experience">Experience</a><a href="#contact">Contact</a>
+    <a href="#work">Work</a>
+    <nav class="menu-overlay__jump" aria-label="Jump to a project"></nav>
+    <a href="#about">About</a><a href="#experience">Experience</a><a href="#contact">Contact</a>
   </div>
 
   <!-- ============ INDEX: labels for the disassembled hero cube, one piece each ============ -->
@@ -244,7 +283,7 @@
         <div class="p-open__media opens" data-cursor="view"><img src="assets/img/ds5-hero.jpg" alt="Aerial render of Building O with its orange parasitic structure" loading="lazy" decoding="async"></div>
         <div class="p-open__shade"></div>
         <div class="p-open__head">
-          <span class="p-num px">01 / 07</span>
+          <div class="p-where" data-lat="47.0933" data-lon="17.9115"><canvas aria-hidden="true"></canvas><div><span class="p-num px">01 / 07</span><span class="p-where__name px">Veszprém, Hungary</span></div></div>
           <h2 class="p-title" data-split="chars">Design<br>Studio V</h2>
           <p class="p-kicker">A parasite for Building “O” · University campus, Veszprém</p>
         </div>
@@ -506,7 +545,7 @@
         <div class="p-open__media opens" data-cursor="view"><img src="assets/img/ds4-hero.jpg" alt="Render of the canoeing club on the Ebro" loading="lazy" decoding="async"></div>
         <div class="p-open__shade"></div>
         <div class="p-open__head">
-          <span class="p-num px">02 / 07</span>
+          <div class="p-where" data-lat="41.6488" data-lon="-0.8891"><canvas aria-hidden="true"></canvas><div><span class="p-num px">02 / 07</span><span class="p-where__name px">Zaragoza, Spain</span></div></div>
           <h2 class="p-title" data-split="chars">Design<br>Studio IV</h2>
           <p class="p-kicker">Canoeing club on the Ebro · Hispalyt Ceramic Forum 24/25</p>
         </div>
@@ -654,7 +693,7 @@
         <div class="p-open__media"><img src="assets/img/cam-cover.jpg" alt="Render of the elementary school in Yaoundé, Cameroon" decoding="async"></div>
         <div class="p-open__shade"></div>
         <div class="p-open__head">
-          <span class="p-num px">03 / 07</span>
+          <div class="p-where" data-lat="3.848" data-lon="11.5021"><canvas aria-hidden="true"></canvas><div><span class="p-num px">03 / 07</span><span class="p-where__name px">Yaoundé, Cameroon</span></div></div>
           <h2 class="p-title" data-split="chars">Cameroon<br>École</h2>
           <p class="p-kicker">Architecture project with Argemí Ballbé Arquitectura</p>
         </div>
@@ -766,12 +805,12 @@
     </article>
 
     <!-- ============ 04 GARDEN ============ -->
-    <article class="project project--green" id="garden" data-chapter="04" data-name="GARDEN BUILDING" data-coords="HANDS-ON // HU">
+    <article class="project project--green" id="garden" data-chapter="04" data-name="GARDEN BUILDING" data-coords="47.4896° N 19.3417° E">
       <header class="p-open">
         <div class="p-open__media"><img src="assets/img/garden-hero.jpg" alt="The finished garden" loading="lazy" decoding="async"></div>
         <div class="p-open__shade"></div>
         <div class="p-open__head">
-          <span class="p-num px">04 / 07</span>
+          <div class="p-where" data-lat="47.4896" data-lon="19.3417"><canvas aria-hidden="true"></canvas><div><span class="p-num px">04 / 07</span><span class="p-where__name px">Pécel, Hungary</span></div></div>
           <h2 class="p-title" data-split="chars">Garden<br>Building</h2>
           <p class="p-kicker">Landscape architecture, construction</p>
         </div>
@@ -852,7 +891,7 @@
         <div class="p-open__media opens" data-cursor="view"><img src="assets/img/hel-aerial.jpg" alt="Bird's-eye render of CAN's competition entry" loading="lazy" decoding="async"></div>
         <div class="p-open__shade"></div>
         <div class="p-open__head">
-          <span class="p-num px">05 / 07</span>
+          <div class="p-where" data-lat="60.1675" data-lon="24.9566"><canvas aria-hidden="true"></canvas><div><span class="p-num px">05 / 07</span><span class="p-where__name px">Helsinki, Finland</span></div></div>
           <h2 class="p-title" data-split="chars">Helsinki<br>ADM</h2>
           <p class="p-kicker">Architecture &amp; Design Museum competition · CAN Architects</p>
         </div>
@@ -1010,12 +1049,12 @@
     </article>
 
     <!-- ============ 06 GRID 808 ============ -->
-    <article class="project project--grid" id="grid" data-chapter="06" data-name="GRID 808" data-coords="NO COORDINATES // HYPOTHETICAL">
+    <article class="project project--grid" id="grid" data-chapter="06" data-name="GRID 808" data-coords="OFF PLANET // HYPOTHETICAL">
       <header class="p-open">
         <div class="p-open__media opens" data-cursor="view"><img src="assets/img/grid-hero.jpg" alt="Concept collage of GRID 808" loading="lazy" decoding="async"></div>
         <div class="p-open__shade"></div>
         <div class="p-open__head">
-          <span class="p-num px">06 / 07</span>
+          <div class="p-where" data-off><canvas aria-hidden="true"></canvas><div><span class="p-num px">06 / 07</span><span class="p-where__name px">Off planet</span></div></div>
           <h2 class="p-title" data-split="chars">GRID<br>808</h2>
           <p class="p-kicker">Gantry Rigged Industrial Development</p>
         </div>
@@ -1023,7 +1062,7 @@
           <div><dt>Category</dt><dd>Art / Architecture</dd></div>
           <div><dt>Tools</dt><dd>Watercolours, Rhino 3D, Grasshopper + Wasp, Photoshop, Illustrator</dd></div>
           <div><dt>Year</dt><dd>2025</dd></div>
-          <div><dt>Movement</dt><dd>Russian Constructivism</dd></div>
+          <div><dt data-key="Movement (in art)">Movement</dt><dd>Russian Constructivism</dd></div>
         </dl>
       </header>
       <div class="p-body">
@@ -1062,7 +1101,7 @@
         <div class="p-open__media"><canvas class="tx-live" aria-hidden="true"></canvas><img class="tx-still" src="assets/img/tx-title.jpg" srcset="assets/img/tx-title-960.jpg 960w, assets/img/tx-title.jpg 1754w" sizes="100vw" alt="TORXA title card: a false-colour close-up of the sleeve in lime, green and violet, with the title in white pixel letters" loading="lazy" decoding="async"></div>
         <div class="p-open__shade"></div>
         <div class="p-open__head">
-          <span class="p-num px">07 / 07</span>
+          <div class="p-where" data-lat="47.4979" data-lon="19.0402"><canvas aria-hidden="true"></canvas><div><span class="p-num px">07 / 07</span><span class="p-where__name px">Budapest, Hungary</span></div></div>
           <h2 class="p-title" data-split="chars">TORXA</h2>
           <p class="p-kicker">Lava lamp sleeve · Kísérleti Műhely, MOME</p>
         </div>
@@ -1275,6 +1314,25 @@
             <div class="lang"><span class="lang__lvl">N</span><span class="lang__name">Hungarian</span><span class="lang__cert">Native</span></div>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- ============ LOCATIONS ============ -->
+    <!-- the list and the numbers on the globe are filled from the project covers (js/places.js) -->
+    <section class="places" id="places" data-chapter="—" data-name="LOCATIONS" data-coords="HU // ES // CM // FI">
+      <div class="wrap places__grid">
+        <div class="places__head">
+          <div class="section-tag section-tag--dark"><span class="sq"></span>LOCATIONS</div>
+          <h2 class="h3" data-split="words">Where the<br>projects are</h2>
+        </div>
+        <div class="places__view">
+          <div class="places__stage" data-cursor="drag">
+            <canvas tabindex="0" role="img" aria-label="Globe with the location of every project. Drag it or use the arrow keys to turn it."></canvas>
+            <svg aria-hidden="true"></svg>
+          </div>
+          <p class="places__hint px"><span>DRAG TO TURN · CLICK A NUMBER TO GO TO THE PROJECT</span><span>SWIPE SIDEWAYS TO TURN · TAP A NUMBER TO GO TO THE PROJECT</span></p>
+        </div>
+        <ul class="places__list"></ul>
       </div>
     </section>
 
