@@ -645,7 +645,7 @@ function drawBranches(tree, cards) {
 // The photographs of one full turn, steadied, evened out in colour and filled in to 116 frames.
 // spin.bin: u32 frame count, u32 size of each frame, then the frames (WebP).
 function initTurntable(box, ticker, reduced) {
-  const TURN = 9; // seconds
+  const RATE = 6; // photographs a second: slow enough to read as stop-motion
   const stage = box.querySelector('.tx-spin__stage'), canvas = stage.querySelector('canvas'), play = box.querySelector('button'), count = box.querySelector('.tx-spin__count');
   const g = canvas.getContext('2d'), decoded = new Map();
   let frames = null, pos = 0, playing = !reduced, seen = false, d = null, drawn = -1, prev = 0;
@@ -664,22 +664,19 @@ function initTurntable(box, ticker, reduced) {
       createImageBitmap(frames[k]).then((bmp) => decoded.set(k, bmp)).catch(() => {});
     });
   };
-  // neighbouring frames are blended, and the last picture stays until the next one is ready
+  // each photograph is held, then cut to the next; the last one stays until the next is decoded
   const draw = () => {
-    const at = Math.floor(pos), a = decoded.get(wrap(at)), b = decoded.get(wrap(at + 1));
-    if (pos === drawn || !a || !b) return;
-    g.globalAlpha = 1;
-    g.drawImage(a, 0, 0);
-    g.globalAlpha = pos - at;
-    g.drawImage(b, 0, 0);
-    drawn = pos;
+    const at = Math.floor(pos), photo = decoded.get(wrap(at));
+    if (at === drawn || !photo) return;
+    g.drawImage(photo, 0, 0);
+    drawn = at;
     count.textContent = `${pad(Math.floor((wrap(at) / frames.length) * 360), 3)}°`;
   };
   ticker.add((time) => {
     const dt = Math.min(0.1, time - prev);
     prev = time;
     if (!frames || !seen) return;
-    if (playing && !d) pos = (pos + (dt / TURN) * frames.length) % frames.length;
+    if (playing && !d) pos = (pos + dt * RATE) % frames.length;
     prepare(Math.floor(pos));
     draw();
   });
@@ -712,7 +709,7 @@ function initTurntable(box, ticker, reduced) {
   stage.addEventListener('keydown', (e) => {
     if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || !frames) return;
     setPlaying(false);
-    pos += (e.key === 'ArrowRight' ? 1 : -1) * 4;
+    pos += e.key === 'ArrowRight' ? 1 : -1;
     e.preventDefault();
   });
 }
