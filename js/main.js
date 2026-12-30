@@ -216,7 +216,7 @@ function initRights() {
 /* loader + intro                                                      */
 /* ------------------------------------------------------------------ */
 // only what the first two screens need; the rest lazy-loads
-const preload = ['assets/img/portrait.jpg', 'assets/img/cam-pavilion.jpg'];
+const preload = ['assets/img/portrait.jpg', 'assets/img/cam-cover.jpg'];
 function runLoader() {
   const num = $('.loader__num');
   const bar = $('.loader__bar span');

@@ -764,6 +764,12 @@ figure figcaption { font-size: 12px; font-style: italic; color: var(--fg-dim); m
 #cameroon .rail-head { flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-bottom: 28px; }
 #cameroon .rail-head .section-tag { margin: 0; color: var(--fg); }
 #cameroon .trio { padding-bottom: 0; }
+/* the cover is a bright render: a deeper shade and a full white subtitle keep the words readable */
+#cameroon .p-open__shade { background: linear-gradient(180deg, rgba(14,14,14,.6) 0%, rgba(14,14,14,.12) 28%, rgba(14,14,14,.4) 50%, rgba(14,14,14,.94) 100%); }
+#cameroon .p-kicker { color: var(--fg); }
+/* the finished pavilion closes the construction photographs, across the whole width */
+.trio__done { grid-column: 1 / -1; margin-top: 10vh; }
+.trio__done .img-mask { aspect-ratio: 4 / 3; max-height: 92vh; width: 100%; }
 
 .mosaic--pairs figure .img-mask, #studio5 .duo--renders figure .img-mask { aspect-ratio: 1.576; }
 
@@ -1190,7 +1196,7 @@ body.lb-open .hud, body.lb-open .cursor { visibility: hidden; }
   .tx-view__kin span { flex-basis: auto; margin-right: 4px; }
   .p-cols { grid-template-columns: 1fr; }
   .trio { grid-template-columns: 1fr; }
-  .trio__a, .trio__b, .trio__c { grid-column: 1; margin-top: 0; }
+  .trio__a, .trio__b, .trio__c, .trio__done { grid-column: 1; margin-top: 0; }
   .mosaic { grid-template-columns: 1fr 1fr; }
   .mosaic__wide { grid-column: 1 / -1; }
   .sketches__row { grid-template-columns: 1fr 1fr; }
@@ -1202,6 +1208,7 @@ body.lb-open .hud, body.lb-open .cursor { visibility: hidden; }
   .part { grid-template-columns: minmax(0, 1fr); }
   /* stacked photos keep still, or they slide over each other's captions */
   #cameroon .trio figure { transform: none !important; }
+  #cameroon .p-open__shade { background: linear-gradient(180deg, rgba(14,14,14,.6) 0%, rgba(14,14,14,.12) 24%, rgba(14,14,14,.6) 52%, rgba(14,14,14,.72) 68%, rgba(14,14,14,.94) 100%); }
   .stats { grid-template-columns: 1fr 1fr; gap: 30px 0; }
   #studio5 .stats .group-tag { margin-bottom: 0; }
   /* the text scrolls by, then list and drawing hold while the steps go past (one stop each, see initStepper) */
