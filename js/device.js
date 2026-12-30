@@ -7,8 +7,9 @@ export const light = window.matchMedia('(hover: none) and (pointer: coarse)').ma
 
 // the phone's copy of a picture, where there is one (tools/small_images.py makes them)
 export const small = (src) => {
-  const name = light && /^assets\/img\/([^/]+)\.\w+$/.exec(src || '');
-  return name && SMALL.has(name[1]) ? `assets/small/${name[1]}.webp` : src;
+  // a ?v= number after a file name makes browsers fetch a replaced picture again; the small copy carries it too
+  const name = light && /^assets\/img\/([^/]+)\.\w+(\?v=\d+)?$/.exec(src || '');
+  return name && SMALL.has(name[1]) ? `assets/small/${name[1]}.webp${name[2] || ''}` : src;
 };
 
 // the thumbnails in the menu are a few centimetres wide on a phone, so they have copies of their own

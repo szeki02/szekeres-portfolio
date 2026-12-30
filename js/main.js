@@ -6,6 +6,7 @@ import { createCommuters, MODES, clock } from './commuters.js';
 import { createTorxa } from './torxa.js';
 import { createSound } from './sound.js';
 import { SONGS, sectionsOf } from './songs.js';
+import { createRoutes } from './routes.js';
 import { light, small, thumb, lightenImages } from './device.js';
 
 const { gsap, ScrollTrigger, Lenis } = window;
@@ -722,6 +723,8 @@ function initCubeNote(root) {
 /* ------------------------------------------------------------------ */
 /* magnifier lens on drawings                                          */
 /* ------------------------------------------------------------------ */
+// the moving routes of the plan in a figure, for its magnifier and the full-screen viewer
+const planRoutes = new Map();
 function initLens() {
   if (!finePointer) return;
   $$('.lens').forEach((fig) => {
@@ -783,6 +786,8 @@ function initLens() {
       glass.style.top = `${e.clientY - fr.top - R}px`;
       glass.style.backgroundSize = `${cw * zoom}px ${ch * zoom}px`;
       glass.style.backgroundPosition = `${-(x * zoom - R)}px ${-(y * zoom - R)}px`;
+      const over = $('.routes', glass);
+      if (over) Object.assign(over.style, { left: `${-(x * zoom - R)}px`, top: `${-(y * zoom - R)}px`, width: `${cw * zoom}px`, height: `${ch * zoom}px` });
     });
     fig.addEventListener('pointerleave', () => fig.classList.remove('is-on'));
   });
@@ -977,23 +982,32 @@ function initStepper() {
 /* ------------------------------------------------------------------ */
 /* horizontal pinned process (Garden)                                  */
 /* ------------------------------------------------------------------ */
+// On phones the cards are a plain sideways swipe (css/style.css, "garden layers on phones"); wider screens
+// keep the pinned track that moves with the page scroll.
 function initHScroll() {
   $$('[data-hscroll]').forEach((sec) => {
     const track = $('.hscroll__track', sec);
     const dist = () => Math.max(0, track.scrollWidth - window.innerWidth);
     warm($$('img', track), sec);
-    const tween = gsap.to(track, {
-      x: () => -dist(), ease: 'none',
-      scrollTrigger: { trigger: sec, pin: $('.hscroll__pin', sec), start: 'top top', end: () => '+=' + dist() * 1.4, scrub: 0.8, invalidateOnRefresh: true },
-    });
-    $$('.hcard', sec).forEach((card) => {
-      gsap.fromTo($('img', card), { xPercent: -8 }, {
-        xPercent: 8, ease: 'none',
-        scrollTrigger: { trigger: card, containerAnimation: tween, start: 'left right', end: 'right left', scrub: true },
+    gsap.matchMedia().add({
+      swipe: '(max-width: 820px), (pointer: coarse) and (max-height: 500px)',
+      wide: '(min-width: 821px)',
+    }, (ctx) => {
+      if (ctx.conditions.swipe) return;
+      track.scrollLeft = 0;
+      const tween = gsap.to(track, {
+        x: () => -dist(), ease: 'none',
+        scrollTrigger: { trigger: sec, pin: $('.hscroll__pin', sec), start: 'top top', end: () => '+=' + dist() * 1.4, scrub: 0.8, invalidateOnRefresh: true },
       });
-      gsap.from($('figcaption', card), {
-        opacity: 0, y: 30, duration: 1, ease: 'expo.out',
-        scrollTrigger: { trigger: card, containerAnimation: tween, start: 'left 85%', once: true },
+      $$('.hcard', sec).forEach((card) => {
+        gsap.fromTo($('img', card), { xPercent: -8 }, {
+          xPercent: 8, ease: 'none',
+          scrollTrigger: { trigger: card, containerAnimation: tween, start: 'left right', end: 'right left', scrub: true },
+        });
+        gsap.from($('figcaption', card), {
+          opacity: 0, y: 30, duration: 1, ease: 'expo.out',
+          scrollTrigger: { trigger: card, containerAnimation: tween, start: 'left 85%', once: true },
+        });
       });
     });
   });
@@ -1465,6 +1479,27 @@ function initCommuters() {
 /* ------------------------------------------------------------------ */
 /* programme list (Design Studio IV)                                   */
 /* ------------------------------------------------------------------ */
+// puts a new picture over the one in a viewer: wiped in from below, or (still) faded in, so that drawings of the
+// same building lie exactly on each other while they change
+function swapPicture(view, src, alt, still, crop) {
+  const img = document.createElement('img');
+  img.src = small(src);
+  if (light) img.dataset.full = src;
+  img.alt = alt;
+  if (crop) crop(img);
+  Object.assign(img.style, { position: 'absolute', inset: '0' });
+  view.appendChild(img);
+  // only what lies under this picture goes: a newer one may already be on its way in
+  const onComplete = () => { while (view.firstChild !== img && img.parentNode === view) view.removeChild(view.firstChild); };
+  // the drawings have no background, so the one underneath fades away meanwhile
+  if (still) img.decode().catch(() => {}).then(() => {
+    gsap.to([...view.children].slice(0, [...view.children].indexOf(img)), { opacity: 0, duration: 0.45, ease: 'power1.out', overwrite: true });
+    gsap.fromTo(img, { opacity: 0 }, { opacity: 1, duration: 0.45, ease: 'power1.out', onComplete });
+  });
+  else gsap.fromTo(img, { clipPath: 'inset(100% 0 0 0)', scale: 1.2 }, { clipPath: 'inset(0% 0 0 0)', scale: 1, duration: 1.1, ease: 'expo.out', onComplete });
+  if (still) img.style.opacity = 0;
+}
+
 function initProgram() {
   $$('.program').forEach((sec) => {
     const view = $('.program__view', sec);
@@ -1472,22 +1507,64 @@ function initProgram() {
     const show = (b) => {
       if (b.classList.contains('is-active')) return;
       btns.forEach((x) => x.classList.toggle('is-active', x === b));
-      const img = document.createElement('img');
-      img.src = small(b.dataset.img);
-      if (light) img.dataset.full = b.dataset.img;
-      img.alt = b.querySelector('.prog__t').textContent;
-      if (b.hasAttribute('data-crop')) { img.setAttribute('data-crop', ''); img.style.cssText = b.style.cssText; }
-      Object.assign(img.style, { position: 'absolute', inset: '0' });
-      view.appendChild(img);
-      gsap.fromTo(img, { clipPath: 'inset(100% 0 0 0)', scale: 1.2 }, {
-        clipPath: 'inset(0% 0 0 0)', scale: 1, duration: 1.1, ease: 'expo.out',
-        onComplete: () => { while (view.children.length > 1) view.removeChild(view.firstChild); },
-      });
+      swapPicture(view, b.dataset.img, b.querySelector('.prog__t').textContent, sec.hasAttribute('data-still'),
+        b.hasAttribute('data-crop') && ((img) => { img.setAttribute('data-crop', ''); img.style.cssText = b.style.cssText; }));
     };
     btns.forEach((b) => {
       b.addEventListener('click', () => show(b));
       if (finePointer) b.addEventListener('pointerenter', () => show(b));
     });
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* the building that lifts apart (Helsinki ADM)                        */
+/* ------------------------------------------------------------------ */
+// --e on the model runs from 0, the floors stacked, to 1, lifted apart as on the competition board (css/style.css, .lift)
+function initLift() {
+  $$('[data-lift]').forEach((sec) => {
+    const stage = $('.lift__stage', sec), view = $('.program__view', sec), fig = $('.lift__plan', sec), cap = $('figcaption', fig);
+    const routes = createRoutes(reduced);
+    const btns = $$('.lift__btn', sec), parts = $$('.lift__layer, .lift__glow, .lift__info', sec);
+    const show = (b) => {
+      if (!b || b.classList.contains('is-active')) return;
+      btns.forEach((x) => { x.classList.toggle('is-active', x === b); x.setAttribute('aria-pressed', x === b); });
+      parts.forEach((p) => p.classList.toggle('is-active', p.dataset.floor === b.dataset.floor));
+      cap.textContent = `${$('.lift__name', b).textContent}, floor plan`;
+      swapPicture(view, b.dataset.img, cap.textContent, true);
+      routes.play(b.dataset.floor);
+    };
+    // the routes lie over the picture and move only while they can be seen, on the page or full screen
+    routes.show(fig, cap, () => !document.body.classList.contains('lb-open'));
+    const glass = $('.lens__glass', fig);
+    if (glass) routes.show(glass, null, () => fig.classList.contains('is-on'));
+    planRoutes.set(fig, routes);
+    let begun = false;
+    const step = (time, ms) => routes.step(ms / 1000);
+    new IntersectionObserver((es) => {
+      const e = es[es.length - 1];
+      gsap.ticker.remove(step);
+      if (e.isIntersecting) gsap.ticker.add(step);
+      if (!begun && e.intersectionRatio >= 0.45) { begun = true; routes.play($('.lift__btn.is-active', sec).dataset.floor); }
+    }, { threshold: [0, 0.45] }).observe(view);
+    btns.forEach((b) => b.addEventListener('click', () => show(b)));
+    // the floors themselves answer too: the nearest one to the pointer, by the height its button stands at
+    const at = (e) => {
+      const r = stage.getBoundingClientRect(), y = (e.clientY - r.top) / r.height * 100;
+      return btns.reduce((a, b) => (Math.abs(parseFloat(b.style.top) - y) < Math.abs(parseFloat(a.style.top) - y) ? b : a));
+    };
+    stage.addEventListener('click', (e) => show(at(e)));
+    // the floor a click would open glows brighter, from the model or from its name
+    const hot = (b) => parts.forEach((p) => p.classList.toggle('is-hot', !!b && p.dataset.floor === b.dataset.floor));
+    stage.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') hot(at(e)); });
+    stage.addEventListener('pointerleave', () => hot());
+    btns.forEach((b) => { b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') hot(b); }); b.addEventListener('pointerleave', () => hot()); });
+    if (!reduced) gsap.fromTo(stage, { '--e': 0 }, { '--e': 1, ease: 'power1.inOut', scrollTrigger: { trigger: stage, start: 'top 72%', end: 'top 12%', scrub: 0.6 } });
+  });
+
+  // section drawings are uncovered from the left as they scroll in, like the cut moving through the building
+  if (!reduced) $$('[data-cut]').forEach((el) => {
+    gsap.fromTo(el, { clipPath: 'inset(0% 100% 0% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)', ease: 'none', scrollTrigger: { trigger: el, start: 'top 92%', end: 'top 45%', scrub: 0.6 } });
   });
 }
 
@@ -1827,10 +1904,12 @@ function initLightbox() {
   // view transform
   let s = 1, tx = 0, ty = 0;
   let view = img;   // the picture, or the stand for a playing animation
+  let over = null;   // the moving routes over a floor plan
   const apply = (anim) => {
     view.style.transition = anim ? 'transform .3s cubic-bezier(.16,1,.3,1)' : 'none';
     view.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
     view.style.setProperty('--s', s);
+    if (over) Object.assign(over.svg.style, { transition: view.style.transition, transform: view.style.transform });
   };
   const clampPan = () => {
     const r = stage.getBoundingClientRect();
@@ -1913,6 +1992,10 @@ function initLightbox() {
     const video = el.parentElement.querySelector(':scope > video[data-loop]');
     const plays = !!video && loops.has(video);
     stopLive();
+    if (over) over.remove();
+    const routes = planRoutes.get(el.closest('.lift__plan'));
+    over = routes ? routes.show(stage) : null;
+    if (over) over.svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');   // the picture is shown whole there
     view = plays ? live : img;
     img.hidden = plays; live.hidden = !plays;
     if (plays) startLive(video, el);
@@ -1944,10 +2027,10 @@ function initLightbox() {
   const close = () => {
     lb.classList.remove('is-open');
     document.body.classList.remove('lb-open');
-    fade = setTimeout(stopLive, 350);   // still moving while the viewer fades out
+    fade = setTimeout(() => { stopLive(); if (over) { over.remove(); over = null; } }, 350);   // still moving while the viewer fades out
     lenis.start();
   };
-  const eligible = (im) => im.closest('main, .cube-note') && !im.closest('.lb, .hero') && im.naturalWidth !== 1;
+  const eligible = (im) => im.closest('main, .cube-note') && !im.closest('.lb, .hero, .lift__stage') && im.naturalWidth !== 1;
 
   // a tap, not the end of a drag or scroll, opens the viewer
   let downX = 0, downY = 0;
@@ -2157,6 +2240,7 @@ document.fonts.ready.then(() => {
   initDevCycle();
   initCycle();
   initProgram();
+  initLift();
   initTilt();
   initUnits();
   initMarquees();

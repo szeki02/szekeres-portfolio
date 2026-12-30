@@ -9,6 +9,9 @@ export const SMALL = new Set([
   'ds5-siteplan', 'ds5-step-1', 'ds5-view-catwalk', 'ds5-view-commons', 'ds5-view-court', 'ds5-view-kitchen',
   'ds5-view-sports', 'ds5-view-threshold', 'garden-etiquette', 'garden-hero', 'garden-pano', 'garden-plan',
   'grid-board', 'grid-hero', 'grid-sk-components', 'grid-sk-concept', 'grid-sk-tower', 'hel-aerial',
-  'hel-court', 'hel-pano', 'tx-final', 'tx-proto-1', 'tx-proto-2', 'tx-proto-3',
-  'tx-title',
+  'hel-board-01', 'hel-board-02', 'hel-board-03', 'hel-board-04', 'hel-board-06', 'hel-board-07',
+  'hel-board-08', 'hel-board-09', 'hel-board-10', 'hel-board-11', 'hel-board-12', 'hel-court',
+  'hel-elevation', 'hel-front', 'hel-garden', 'hel-lobby', 'hel-pano', 'hel-plan-0',
+  'hel-plan-1', 'hel-plan-2', 'hel-plan-3', 'hel-plan-b', 'hel-section-a', 'hel-section-b',
+  'hel-site', 'tx-final', 'tx-proto-1', 'tx-proto-2', 'tx-proto-3', 'tx-title',
 ]);

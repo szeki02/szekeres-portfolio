@@ -433,8 +433,9 @@ figure figcaption { font-size: 12px; font-style: italic; color: var(--fg-dim); m
 .hscroll__intro .px { color: var(--acc); }
 .hscroll__intro h3 { font-family: var(--f-mono); font-size: clamp(34px, 4.4vw, 74px); line-height: .98; letter-spacing: -0.04em; text-transform: uppercase; margin: 14px 0 22px; }
 .hscroll__intro p { color: var(--fg-dim); max-width: 32ch; }
-.hcard { flex: 0 0 auto; width: clamp(260px, 26vw, 400px); display: flex; flex-direction: column; }
-.hcard__img { height: 58vh; overflow: hidden; }
+/* stretched, so the pictures share one top edge however long the text under them is */
+.hcard { flex: 0 0 auto; align-self: stretch; width: clamp(260px, 26vw, 400px); display: flex; flex-direction: column; }
+.hcard__img { flex: none; height: 58vh; overflow: hidden; }
 .hcard__img img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.12); }
 .hcard figcaption { font-style: normal; margin-top: 16px; color: var(--fg); }
 .hcard__n { font-family: var(--f-px); color: var(--acc); font-size: 12px; }
@@ -1237,7 +1238,6 @@ body.lb-open .hud, body.lb-open .cursor { visibility: hidden; }
   .xp__body p { padding-left: 0; }
   .skills__grid { grid-template-columns: 1fr; }
   .lens__glass { display: none; }
-  .hcard__img { height: 50vh; }
 }
 @media (max-width: 820px) and (max-height: 740px) { .hero { --folio-size: clamp(20px, 6.6vw, 30px); } .hero__folio-title::after { display: none; } }
 
@@ -1410,4 +1410,120 @@ img[data-crop-edge] { clip-path: inset(calc(var(--oy) * (1 - 1 / var(--z))) calc
   .prog__t { font-size: 15px; color: rgba(241, 239, 234, .62); }
   .prog__d { font-size: 12px; line-height: 1.45; }
   .prog.is-active .prog__d { margin-top: 2px; }
+}
+
+/* =============== garden layers on phones =============== */
+/* the page scrolls past as usual and the four cards swipe sideways under a heading that stays put;
+   the next card always shows at the edge. Same condition as in initHScroll (js/main.js) */
+@media (max-width: 820px), (pointer: coarse) and (max-height: 500px) {
+  .hscroll__pin { display: block; height: auto; padding-block: 64px; }
+  .hscroll__track { display: grid; grid-template-columns: repeat(4, calc(min(74vw, 320px) + var(--gutter))) var(--gutter); gap: 0; padding-inline: 0; align-items: start; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; will-change: auto; }
+  .hscroll__track::-webkit-scrollbar { display: none; }
+  .hscroll__track::after { content: ''; grid-row: 2; grid-column: 5; height: 1px; }  /* the margin after the last card */
+  .hscroll__intro { grid-row: 1; grid-column: 1 / -1; position: sticky; left: 0; justify-self: start; width: 100vw; padding: 0 var(--gutter) 28px; }
+  .hscroll__intro h3 { margin: 12px 0 14px; }
+  .hcard { grid-row: 2; width: auto; padding-left: var(--gutter); scroll-snap-align: start; scroll-snap-stop: always; }
+  .hcard__img { height: clamp(240px, 45svh, 440px); }
+  .hcard__img img { transform: none; }
+}
+
+/* =============== Helsinki ADM: concept, floors, sections, boards =============== */
+#helsinki .section-tag { color: var(--fg); }
+.program--moves { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-block: clamp(90px, 14vh, 160px); }
+/* these drawings are light lines without a background */
+#helsinki .lens .program__view, #helsinki .lens { background: none; }
+#helsinki .lens__glass { background-color: var(--ink-2); }
+.program--moves .program__view { aspect-ratio: 1; }
+.program--moves .program__frame { width: min(100%, 80vh); justify-self: end; }
+.program--moves .prog { padding: 10px 0; }
+.program--moves .prog__n { padding-top: 5px; }
+.program--moves .prog__t { font-size: clamp(17px, 1.5vw, 24px); }
+.hel-wide .img-mask { aspect-ratio: 16 / 9; max-height: 92vh; width: 100%; }
+
+.lift { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px clamp(28px, 5vw, 90px); padding-block: clamp(110px, 18vh, 200px) clamp(90px, 14vh, 160px); align-items: center; }
+.lift__head { grid-column: 1 / -1; }
+.lift__model { --h: clamp(520px, 88vh, 900px); position: relative; height: var(--h); }
+.lift__stage { --e: 1; position: absolute; left: 0; top: 0; height: 100%; aspect-ratio: 1140 / 2768; container-type: size; cursor: pointer; }
+.lift__layer { position: absolute; height: auto; max-width: none; pointer-events: none; transform: translate(0, calc((1 - var(--e)) * var(--dy) * 1cqh)); filter: brightness(calc(1 - .45 * var(--e))); transition: filter .4s, translate .5s var(--ease-out); }
+.lift__layer.is-active { filter: none; translate: 2cqw 0; }
+/* a red glowing outline behind every floor says that it can be clicked; it comes up as the floors lift apart, and is strongest on the open floor and the one under the mouse */
+.lift__glow { position: absolute; height: auto; max-width: none; pointer-events: none; transform: translate(0, calc((1 - var(--e)) * var(--dy) * 1cqh)); opacity: calc(var(--e) * var(--g, .62)); transition: translate .5s var(--ease-out); }
+@media (hover: none) { .lift__glow { --g: .85; } }
+.lift__glow.is-active { --g: 1; translate: 2cqw 0; }
+.lift__glow.is-hot { --g: 1; }
+.lift__layer.is-hot { filter: brightness(calc(1 - .12 * var(--e))); }
+.lift__layer.is-active.is-hot { filter: none; }
+.lift__btns { position: absolute; top: 0; bottom: 0; left: calc(var(--h) * 1140 / 2768 + 8px); right: 0; pointer-events: none; }
+.lift__btn { position: absolute; left: 0; right: 0; transform: translateY(-50%); display: flex; align-items: center; gap: 12px; min-height: 48px; text-align: left; pointer-events: auto; color: rgba(241, 239, 234, .62); }
+.lift__btn::before { content: ''; flex: 0 0 clamp(10px, 2vw, 34px); border-top: 1px solid var(--line-strong); transition: border-color .4s; }
+.lift__btn.is-active { color: var(--fg); }
+.lift__btn.is-active::before { border-color: var(--acc); }
+.lift__btn.is-active .lift__no { color: var(--acc); }
+.lift__no { flex: 0 0 18px; }
+.lift__name { font-family: var(--f-mono); font-size: clamp(14px, 1.25vw, 20px); line-height: 1.15; letter-spacing: -0.03em; text-transform: uppercase; }
+.lift__btn:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.lift__plan .program__view { aspect-ratio: 1; }
+/* the moving routes over the floor plans (js/routes.js) */
+.routes { position: absolute; left: 0; top: 0; width: 100%; height: auto; aspect-ratio: 1; pointer-events: none; fill: none; stroke-width: 5.4; overflow: hidden; }
+.routes g { transition: opacity .35s; }
+.routes .is-gone { opacity: 0; }
+.routes__end { opacity: 0; transition: opacity .25s; }
+.routes__end.is-there { opacity: 1; }
+.lens__glass { overflow: hidden; }
+.lens__glass .routes { max-width: none; aspect-ratio: auto; }
+.lb__stage > .routes { inset: 0; margin: auto; width: 100%; height: 100%; max-width: 2200px; max-height: 2192px; aspect-ratio: auto; transform-origin: 50% 50%; overflow: visible; }
+.lift__side { width: min(100%, 72vh); min-width: min(100%, 440px); justify-self: end; }
+.lift__infos { display: grid; margin-top: 18px; }
+.lift__info { grid-area: 1 / 1; opacity: 0; visibility: hidden; transition: opacity .35s, visibility 0s .35s; }
+.lift__info.is-active { opacity: 1; visibility: visible; transition: opacity .35s; }
+.lift__info h4 { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-family: var(--f-mono); font-size: 20px; letter-spacing: -0.03em; text-transform: uppercase; }
+.lift__info h4 .px { color: var(--acc); white-space: nowrap; }
+.lift__info p { margin: 6px 0 12px; font-size: 14px; line-height: 1.6; color: var(--fg-dim); }
+.lift__info ul { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; font-size: 13px; }
+.lift__info li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-top: 1px solid var(--line); }
+.lift__info b { white-space: nowrap; font-weight: 500; }
+/* two legends, each under its own drawing: the areas belong to the 3D model, the routes to the plans */
+.lift__key { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 18px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line-strong); color: var(--fg); font-size: 13px; line-height: 1.4; }
+.lift__key > .px { flex: 0 0 100%; color: var(--acc); }
+.lift__area, .lift__route { display: inline-flex; align-items: center; gap: 8px; }
+.lift__area::before { content: ''; width: 16px; height: 16px; border-radius: 50%; background: var(--c); border: 1px dashed var(--ink); }
+.lift__route::before { content: ''; width: 26px; border-top: 3px dashed var(--c); }
+
+.hel-cuts, .hel-site { display: grid; gap: 34px clamp(28px, 4vw, 70px); padding-top: clamp(100px, 16vh, 180px); }
+.hel-cuts { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); }
+.hel-cuts .section-tag, .hel-cuts__a { grid-column: 1 / -1; }
+.hel-cuts .section-tag, .hel-site .section-tag { margin-bottom: -6px; }
+.hel-cuts__text { grid-column: 1; grid-row: 3 / span 2; padding-top: 10px; }
+.hel-cuts__text p { margin-top: 24px; font-size: 15px; color: var(--fg-dim); max-width: 46ch; }
+.hel-cuts__b, .hel-cuts__e { grid-column: 2; }
+.hel-boards { padding: clamp(80px, 12vh, 140px) 0 0; }
+.hel-boards .rail__item img { height: auto; }
+@media (max-width: 820px) {
+  .program--moves { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-block: 72px 150px; }
+  .program--moves .program__frame { width: auto; justify-self: stretch; }
+  .program--moves .prog { padding: 6px 0; }
+  .program--moves .prog__n { padding-top: 0; }
+  .program--moves .prog__t { font-size: clamp(12px, 3.3vw, 16px); }
+  .hel-wide .img-mask { aspect-ratio: 4 / 3; }
+  .lift { grid-template-columns: minmax(0, 1fr); gap: 26px; padding-block: 100px 80px; }
+  .lift__model { --h: clamp(380px, 58svh, 540px); }
+  .lift__name { font-size: clamp(12px, 3.4vw, 16px); }
+  .lift__btn { gap: 8px; }
+  .lift__side { width: auto; min-width: 0; justify-self: stretch; }
+  .lift__plan { margin-inline: calc(var(--gutter) * -1); }
+  .lift__plan figcaption { padding-inline: var(--gutter); }
+  .lift__info ul { grid-template-columns: 1fr; }
+  .lift__key { font-size: 12px; }
+  .hel-cuts { grid-template-columns: minmax(0, 1fr); padding-top: 90px; }
+  .hel-cuts > * { grid-column: 1 !important; grid-row: auto !important; }
+  .hel-cuts .lens, .hel-site .lens { margin-inline: calc(var(--gutter) * -1); }
+  .hel-cuts .lens figcaption, .hel-site .lens figcaption { padding-inline: var(--gutter); }
+}
+/* a phone on its side */
+@media (min-width: 821px) and (max-height: 500px) and (pointer: coarse) {
+  .program--moves .prog { padding: 4px 0; }
+  .program--moves .prog__t { font-size: 13px; }
+  .lift__model { --h: 88svh; }
+  .lift__btn { min-height: 40px; }
+  .lift__side { min-width: 0; }
 }
